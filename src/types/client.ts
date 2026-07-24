@@ -32,6 +32,7 @@ export type Client = {
   valorMensal: number;
   diaVencimento: number;
   diasAtendimento?: WeekDay[];
+  frequenciaSemanal?: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   diaMesAtendimento?: number;
   dataAtendimentoAvulso?: string;
 };

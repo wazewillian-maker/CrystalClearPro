@@ -1,29 +1,104 @@
-import type { WeekDay } from "../types/client";
+import type { ClientFrequency, WeekDay } from "../types/client";
 import type { Piscina } from "../types/piscina";
+
+export type PoolScheduleEdit = {
+  diasAtendimento: WeekDay[];
+  frequenciaSemanal?: Piscina["frequenciaSemanal"];
+  funcionarioId?: string | null;
+  piscinaId: string;
+  planoAtendimento: NonNullable<Piscina["planoAtendimento"]>;
+};
+
+export function mapClientFrequencyToWeeklyFrequency(
+  frequency: ClientFrequency,
+  weekDays: WeekDay[],
+): Piscina["frequenciaSemanal"] {
+  const fixedFrequencies: Partial<Record<ClientFrequency, Piscina["frequenciaSemanal"]>> = {
+    daily: 7,
+    once: 1,
+    "three-times": 3,
+    twice: 2,
+  };
+  const frequencyValue = fixedFrequencies[frequency] ?? weekDays.length;
+
+  return frequencyValue >= 1 && frequencyValue <= 7
+    ? (frequencyValue as Piscina["frequenciaSemanal"])
+    : undefined;
+}
+
+export function getCanonicalPoolScheduleFromClient(
+  frequency: ClientFrequency,
+  weekDays: WeekDay[],
+) {
+  return {
+    diasAtendimento: [...weekDays],
+    frequenciaSemanal: mapClientFrequencyToWeeklyFrequency(frequency, weekDays),
+  };
+}
+
+export function createEditablePoolSchedule(pool: Piscina): PoolScheduleEdit {
+  const normalizedPool = normalizePersistedPool(pool);
+  const plan = normalizedPool.planoAtendimento ?? "mensal";
+
+  return {
+    diasAtendimento:
+      plan === "todo_dia" ? [...allWeekDays] : [...(normalizedPool.diasAtendimento ?? [])],
+    frequenciaSemanal:
+      plan === "todo_dia" ? 7 : normalizedPool.frequenciaSemanal,
+    funcionarioId: normalizedPool.funcionarioId ?? null,
+    piscinaId: normalizedPool.id,
+    planoAtendimento: plan,
+  };
+}
+
+export function getPoolScheduleValidationError(schedule: PoolScheduleEdit, poolName: string) {
+  if (schedule.planoAtendimento === "avulso") {
+    return "";
+  }
+
+  if (
+    !schedule.frequenciaSemanal ||
+    schedule.frequenciaSemanal < 1 ||
+    schedule.frequenciaSemanal > 7
+  ) {
+    return `Selecione uma frequência válida para a piscina ${poolName}.`;
+  }
+
+  if (schedule.diasAtendimento.length === 0) {
+    return `Selecione ao menos um dia de atendimento para a piscina ${poolName}.`;
+  }
+
+  if (schedule.diasAtendimento.length !== schedule.frequenciaSemanal) {
+    return `Selecione exatamente ${schedule.frequenciaSemanal} dia(s) para a piscina ${poolName}.`;
+  }
+
+  return "";
+}
 
 export function normalizePersistedPool(pool: Piscina): Piscina {
   const raw = pool as unknown as Record<string, unknown>;
-  const days = normalizeWeekDays(
-    firstDefined(
-      raw.diasAtendimento,
-      raw.diasSemana,
-      raw.diasDaSemana,
-      raw.dias_atendimento,
-      raw.weekDays,
-      raw.weekdays,
-      raw.diaSemana,
-    ),
+  const legacyDays = firstNormalizedWeekDays(
+    raw.diasAtendimento,
+    raw.diasSemana,
+    raw.diasDaSemana,
+    raw.dias_atendimento,
+    raw.weekDays,
+    raw.weekdays,
+    raw.diaSemana,
   );
   const plan = normalizePoolPlan(
     firstDefined(raw.planoAtendimento, raw.plano, raw.plan, raw.tipoPlano),
-  ) ?? (days.length > 0 ? "semanal" : undefined);
-  const frequency = normalizeWeeklyFrequency(
+  ) ?? (legacyDays.length > 0 ? "semanal" : undefined);
+  const inferredFrequency = normalizeWeeklyFrequency(
     firstDefined(raw.frequenciaSemanal, raw.frequencia, raw.frequency),
-    days.length,
+    legacyDays.length,
   );
+  const frequency = plan === "todo_dia" ? 7 : inferredFrequency;
+  const days = plan === "todo_dia" ? allWeekDays : legacyDays;
 
   return {
     ...pool,
+    ativo: typeof raw.ativo === "boolean" ? raw.ativo : normalizePoolStatus(raw.status) !== "inativa",
     clienteId: safeText(firstDefined(raw.clienteId, raw.clientId)),
     dataAtendimentoAvulso: safeOptionalText(
       firstDefined(raw.dataAtendimentoAvulso, raw.dataAtendimentoAvulsa),
@@ -43,6 +118,44 @@ export function normalizePersistedPool(pool: Piscina): Piscina {
   };
 }
 
+export function getLegacyPoolScheduleRepair(pool: Piscina) {
+  const raw = pool as unknown as Record<string, unknown>;
+  const normalizedPool = normalizePersistedPool(pool);
+  const canonicalDays = normalizeWeekDays(raw.diasAtendimento);
+  const canonicalFrequency = normalizeWeeklyFrequency(raw.frequenciaSemanal, canonicalDays.length);
+  const hasMissingCanonicalDays = canonicalDays.length === 0;
+  const hasMissingCanonicalFrequency = !canonicalFrequency;
+
+  if (
+    normalizedPool.status === "inativa" ||
+    normalizedPool.planoAtendimento === "avulso" ||
+    (!hasMissingCanonicalDays && !hasMissingCanonicalFrequency) ||
+    !normalizedPool.diasAtendimento?.length ||
+    !normalizedPool.frequenciaSemanal
+  ) {
+    return null;
+  }
+
+  return {
+    diasAtendimento: [...normalizedPool.diasAtendimento],
+    frequenciaSemanal: normalizedPool.frequenciaSemanal,
+  };
+}
+
+export function isPoolScheduleIncomplete(pool: Piscina) {
+  const normalizedPool = normalizePersistedPool(pool);
+
+  if (normalizedPool.status === "inativa" || normalizedPool.planoAtendimento === "avulso") {
+    return false;
+  }
+
+  return Boolean(
+    !normalizedPool.planoAtendimento ||
+      !normalizedPool.diasAtendimento?.length ||
+      !normalizedPool.frequenciaSemanal,
+  );
+}
+
 export function normalizeWeekDays(value: unknown): WeekDay[] {
   const rawItems = getRawDayItems(value);
   const normalizedDays = rawItems
@@ -50,6 +163,18 @@ export function normalizeWeekDays(value: unknown): WeekDay[] {
     .filter((day): day is WeekDay => Boolean(day));
 
   return Array.from(new Set(normalizedDays));
+}
+
+function firstNormalizedWeekDays(...values: unknown[]) {
+  for (const value of values) {
+    const days = normalizeWeekDays(value);
+
+    if (days.length > 0) {
+      return days;
+    }
+  }
+
+  return [];
 }
 
 function getRawDayItems(value: unknown): unknown[] {

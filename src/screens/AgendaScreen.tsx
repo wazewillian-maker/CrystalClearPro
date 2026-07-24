@@ -12,6 +12,7 @@ import colors from "../theme/colors";
 import { agendaStatusLabels, type AgendaItem, type AgendaStatus } from "../types/agenda";
 import { clientPlanLabels, type Client } from "../types/client";
 import { employeeRoleLabels, type Employee } from "../types/employee";
+import type { Piscina } from "../types/piscina";
 import { getAgendaItemsForDateSection, type AgendaDateSection } from "../utils/daily-agenda";
 import { parseLocalDate } from "../utils/local-date";
 
@@ -29,12 +30,15 @@ type AgendaScreenProps = {
   canDistribute: boolean;
   canViewCommercialData?: boolean;
   errorMessage?: string;
+  incompleteSchedulePools?: Piscina[];
   loading?: boolean;
   onBack: () => void;
   onAddAgendaItem: (client: Client, visitDate: string) => Promise<void> | void;
   onAssignAgendaItem: (agendaItemId: string, employeeId: string) => Promise<void> | void;
+  onEditIncompletePool?: (poolId: string) => void;
   onStartAttendance: (agendaItem: AgendaItem) => void;
   onUpdateStatus: (agendaItemId: string, status: AgendaStatus) => Promise<void> | void;
+  scheduleRepairMessage?: string;
 };
 
 export function AgendaScreen({
@@ -44,12 +48,15 @@ export function AgendaScreen({
   canDistribute,
   canViewCommercialData = true,
   errorMessage,
+  incompleteSchedulePools = [],
   loading = false,
   onBack,
   onAddAgendaItem,
   onAssignAgendaItem,
+  onEditIncompletePool,
   onStartAttendance,
   onUpdateStatus,
+  scheduleRepairMessage,
 }: AgendaScreenProps) {
   const [selectedClientId, setSelectedClientId] = useState(clients[0]?.id ?? "");
   const [visitDate, setVisitDate] = useState(new Date().toLocaleDateString("pt-BR"));
@@ -148,6 +155,33 @@ export function AgendaScreen({
             <Text selectable style={styles.errorText}>
               {errorMessage}
             </Text>
+          </AppCard>
+        ) : null}
+
+        {canDistribute && scheduleRepairMessage ? (
+          <AppCard style={styles.addCard} tone="success">
+            <Text selectable style={styles.summaryText}>{scheduleRepairMessage}</Text>
+          </AppCard>
+        ) : null}
+
+        {canDistribute && incompleteSchedulePools.length > 0 ? (
+          <AppCard style={styles.addCard} tone="warning">
+            <Text style={styles.summaryTitle}>Piscinas com agenda incompleta</Text>
+            <Text selectable style={styles.summaryText}>
+              Não foi possível descobrir os dias com segurança. Edite cada piscina para configurar a recorrência.
+            </Text>
+            {incompleteSchedulePools.map((pool) => (
+              <View key={pool.id} style={styles.incompletePoolRow}>
+                <Text selectable style={styles.incompletePoolName}>{pool.nome}</Text>
+                {onEditIncompletePool ? (
+                  <PrimaryButton
+                    onPress={() => onEditIncompletePool(pool.id)}
+                    title="Configurar agenda"
+                    variant="secondary"
+                  />
+                ) : null}
+              </View>
+            ))}
           </AppCard>
         ) : null}
 
@@ -725,6 +759,18 @@ const styles = StyleSheet.create({
   },
   employeeOptionPressed: {
     opacity: 0.86,
+  },
+  incompletePoolName: {
+    color: colors.white,
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  incompletePoolRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 12,
+    justifyContent: "space-between",
   },
   employeeOptionSelected: {
     backgroundColor: "rgba(21, 101, 255, 0.28)",

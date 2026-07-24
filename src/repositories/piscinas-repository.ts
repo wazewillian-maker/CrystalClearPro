@@ -2,7 +2,7 @@ import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimes
 
 import { getFirebaseFirestore } from "../firebase/firestore";
 import type { Piscina } from "../types/piscina";
-import { normalizePersistedPool } from "../utils/pool-schedule";
+import { getLegacyPoolScheduleRepair, normalizePersistedPool } from "../utils/pool-schedule";
 import { mapFirestoreDocs } from "./firestore-mapper";
 
 const collectionName = "piscinas";
@@ -51,6 +51,30 @@ function limparDadosPiscina<T extends Record<string, unknown>>(obj: T): Partial<
 }
 
 export const piscinasRepository = {
+  async repairLegacySchedulesByEmpresa(empresaId: string): Promise<string[]> {
+    const snapshot = await getDocs(
+      query(collection(getFirebaseFirestore(), collectionName), where("empresaId", "==", empresaId)),
+    );
+    const repairedPoolIds: string[] = [];
+
+    for (const poolDocument of snapshot.docs) {
+      const rawPool = { id: poolDocument.id, ...poolDocument.data() } as Piscina;
+      const repair = getLegacyPoolScheduleRepair(rawPool);
+
+      if (!repair) {
+        continue;
+      }
+
+      await updateDoc(doc(getFirebaseFirestore(), collectionName, poolDocument.id), {
+        ...repair,
+        updatedAt: serverTimestamp(),
+      });
+      repairedPoolIds.push(poolDocument.id);
+    }
+
+    return repairedPoolIds;
+  },
+
   async getById(id: string): Promise<Piscina | null> {
     const snapshot = await getDoc(doc(getFirebaseFirestore(), collectionName, id));
     return snapshot.exists()

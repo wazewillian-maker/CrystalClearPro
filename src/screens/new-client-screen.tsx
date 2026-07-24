@@ -23,6 +23,7 @@ import {
   type ClientPlan,
   type WeekDay,
 } from "../types/client";
+import { getCanonicalPoolScheduleFromClient } from "../utils/pool-schedule";
 
 const planOptions: ClientPlan[] = ["monthly", "biweekly", "weekly", "daily", "one-time"];
 const frequencyOptions: ClientFrequency[] = ["once", "twice", "three-times", "daily", "custom"];
@@ -169,6 +170,7 @@ export function NewClientScreen({ onBack, onSave }: NewClientScreenProps) {
         poolNotes: poolNotes.trim(),
         plan,
         frequency,
+        ...getCanonicalPoolScheduleFromClient(frequency, weekDays),
         weekDays,
         valorMensal: parsedMonthlyValue,
         diaVencimento: parsedDueDay,

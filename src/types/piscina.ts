@@ -10,6 +10,7 @@ export type Piscina = {
   id: string;
   empresaId: string;
   clienteId: string;
+  ativo?: boolean;
   nome: string;
   tipo?: string;
   litros?: number;

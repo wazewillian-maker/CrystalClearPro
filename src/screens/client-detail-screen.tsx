@@ -16,6 +16,7 @@ import {
   type Client,
 } from "../types/client";
 import { frequenciaSemanalLabels, planoAtendimentoLabels, type Piscina } from "../types/piscina";
+import { isPoolScheduleIncomplete } from "../utils/pool-schedule";
 
 type ClientDetailScreenProps = {
   client: Client;
@@ -278,6 +279,11 @@ function PoolDetailCard({
   return (
     <AppCard style={styles.poolCard}>
       <PoolReferencePhoto size="banner" uri={pool.fotoReferenciaUrl} />
+      {isPoolScheduleIncomplete(pool) ? (
+        <Text selectable style={styles.incompleteScheduleWarning}>
+          Agenda incompleta: configure a frequência e os dias de atendimento.
+        </Text>
+      ) : null}
       <DetailRow label="Cliente vinculado" value={clientName} />
       <DetailRow label="Piscina" value={pool.nome} />
       <DetailRow label="Tipo" value={pool.tipo || "Nao informado"} />
@@ -471,6 +477,17 @@ const styles = StyleSheet.create({
     color: colors.white,
     fontSize: 16,
     lineHeight: 23,
+  },
+  incompleteScheduleWarning: {
+    backgroundColor: "rgba(245, 166, 35, 0.14)",
+    borderColor: "rgba(245, 166, 35, 0.42)",
+    borderRadius: 8,
+    borderWidth: 1,
+    color: colors.white,
+    fontSize: 14,
+    fontWeight: "800",
+    lineHeight: 20,
+    padding: 12,
   },
   confirmBox: {
     backgroundColor: "rgba(231, 76, 60, 0.12)",

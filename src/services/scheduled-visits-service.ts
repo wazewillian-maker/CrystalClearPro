@@ -119,6 +119,24 @@ export function getScheduledAgendaItems({
 }: ScheduledAgendaInput) {
   const today = startOfLocalDay(referenceDate) ?? new Date();
   const scheduledVisits: AgendaItem[] = [];
+  const normalizedPoolsById = new Map(
+    pools.map(normalizePersistedPool).map((pool) => [pool.id, pool]),
+  );
+  const effectivePersistedVisits = persistedVisits.filter((visit) => {
+    const visitDay = startOfLocalDay(visit.data ?? visit.visitDate);
+
+    if (
+      visit.origem !== "Agenda Inteligente" ||
+      visit.status !== "pending" ||
+      !visitDay ||
+      visitDay < today
+    ) {
+      return true;
+    }
+
+    const pool = normalizedPoolsById.get(visit.piscinaId ?? "");
+    return Boolean(pool && getPoolScheduleDecision(pool, visitDay, persistedVisits).scheduled);
+  });
 
   for (let dayOffset = 0; dayOffset < daysAhead; dayOffset += 1) {
     const date = addLocalDays(today, dayOffset);
@@ -130,14 +148,14 @@ export function getScheduledAgendaItems({
           date,
           employees,
           logDetails: dayOffset <= 1,
-          persistedVisits,
+          persistedVisits: effectivePersistedVisits,
           pools,
         }),
       );
     }
   }
 
-  const result = deduplicateVisits([...persistedVisits, ...scheduledVisits]);
+  const result = deduplicateVisits([...effectivePersistedVisits, ...scheduledVisits]);
   const tomorrow = addLocalDays(today, 1);
   const currentWeekStart = startOfLocalWeek(today);
   const normalizedPools = pools.map(normalizePersistedPool);

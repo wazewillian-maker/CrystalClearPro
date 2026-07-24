@@ -8,49 +8,55 @@ import {
   TextInput,
   View,
 } from "react-native";
-import * as ImagePicker from "expo-image-picker";
 import { StatusBar } from "expo-status-bar";
 
-import { PoolReferencePhoto } from "../components/pool-reference-photo";
 import { PrimaryButton } from "../components/primary-button";
 import colors from "../theme/colors";
-import { clientPlanLabels, type Client, type ClientFormData, type ClientPlan } from "../types/client";
+import { weekDayLabels, type Client, type ClientFormData, type WeekDay } from "../types/client";
+import type { Employee } from "../types/employee";
+import {
+  frequenciaSemanalLabels,
+  planoAtendimentoLabels,
+  type FrequenciaSemanal,
+  type Piscina,
+  type PlanoAtendimento,
+} from "../types/piscina";
+import {
+  createEditablePoolSchedule,
+  getPoolScheduleValidationError,
+  type PoolScheduleEdit,
+} from "../utils/pool-schedule";
 
-const planOptions: ClientPlan[] = ["monthly", "biweekly", "weekly", "daily", "one-time"];
+const planOptions: PlanoAtendimento[] = ["mensal", "quinzenal", "semanal", "todo_dia", "avulso"];
+const frequencyOptions: FrequenciaSemanal[] = [1, 2, 3, 4, 5, 6, 7];
+const weekDayOptions: WeekDay[] = [
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+];
 
 type EditClientScreenProps = {
   client: Client;
+  employees?: Employee[];
   onBack: () => void;
-  onSave: (client: ClientFormData) => Promise<void> | void;
+  onSave: (client: ClientFormData, poolSchedules: PoolScheduleEdit[]) => Promise<void> | void;
+  pools: Piscina[];
 };
 
-export function EditClientScreen({ client, onBack, onSave }: EditClientScreenProps) {
+export function EditClientScreen({ client, employees = [], onBack, onSave, pools }: EditClientScreenProps) {
   const [name, setName] = useState(client.name);
   const [neighborhood, setNeighborhood] = useState(client.neighborhood);
   const [address, setAddress] = useState(client.address);
   const [phone, setPhone] = useState(client.phone);
   const [email, setEmail] = useState(client.email ?? "");
-  const [poolName, setPoolName] = useState(client.poolName ?? "Piscina principal");
-  const [poolType, setPoolType] = useState(client.poolType ?? "");
-  const [liters, setLiters] = useState(
-    typeof client.liters === "number" && Number.isFinite(client.liters)
-      ? String(client.liters)
-      : "",
-  );
   const [notes, setNotes] = useState(client.notes);
-  const [poolNotes, setPoolNotes] = useState(client.poolNotes ?? "");
-  const [referencePhotoUri, setReferencePhotoUri] = useState(client.referencePhotoUri ?? "");
-  const [monthlyValue, setMonthlyValue] = useState(
-    typeof client.valorMensal === "number" && Number.isFinite(client.valorMensal)
-      ? String(client.valorMensal)
-      : "",
+  const [poolSchedules, setPoolSchedules] = useState<Record<string, PoolScheduleEdit>>(
+    () => Object.fromEntries(pools.map((pool) => [pool.id, createEditablePoolSchedule(pool)])),
   );
-  const [dueDay, setDueDay] = useState(
-    typeof client.diaVencimento === "number" && Number.isFinite(client.diaVencimento)
-      ? String(client.diaVencimento)
-      : "",
-  );
-  const [plan, setPlan] = useState<ClientPlan>(client.plan);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -60,45 +66,38 @@ export function EditClientScreen({ client, onBack, onSave }: EditClientScreenPro
       return;
     }
 
-    const parsedMonthlyValue = Number(monthlyValue.replace(",", "."));
-    if (!Number.isFinite(parsedMonthlyValue) || parsedMonthlyValue < 0) {
-      setError("Valor mensal deve ser numero.");
-      return;
-    }
+    for (const pool of pools) {
+      const schedule = poolSchedules[pool.id];
 
-    const parsedDueDay = Number(dueDay);
-    if (!Number.isInteger(parsedDueDay) || parsedDueDay < 1 || parsedDueDay > 31) {
-      setError("Dia de vencimento deve estar entre 1 e 31.");
-      return;
-    }
+      if (!schedule) {
+        setError(`Não foi possível carregar a agenda da piscina ${pool.nome}.`);
+        return;
+      }
 
-    const parsedLiters = liters.trim() ? Number(liters.replace(",", ".")) : undefined;
-    if (parsedLiters !== undefined && (!Number.isFinite(parsedLiters) || parsedLiters < 0)) {
-      setError("Litros deve ser numero.");
-      return;
+      const scheduleError = getPoolScheduleValidationError(schedule, pool.nome);
+
+      if (scheduleError) {
+        setError(scheduleError);
+        return;
+      }
     }
 
     setError("");
     setSaving(true);
 
     try {
-      await onSave({
-        ...client,
-        name: name.trim(),
-        neighborhood: neighborhood.trim(),
-        address: address.trim(),
-        phone: phone.trim(),
-        email: email.trim(),
-        poolName: poolName.trim(),
-        poolType: poolType.trim(),
-        referencePhotoUri,
-        liters: parsedLiters,
-        notes: notes.trim(),
-        poolNotes: poolNotes.trim(),
-        plan,
-        valorMensal: parsedMonthlyValue,
-        diaVencimento: parsedDueDay,
-      });
+      await onSave(
+        {
+          ...client,
+          name: name.trim(),
+          neighborhood: neighborhood.trim(),
+          address: address.trim(),
+          phone: phone.trim(),
+          email: email.trim(),
+          notes: notes.trim(),
+        },
+        pools.map((pool) => poolSchedules[pool.id]),
+      );
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Nao foi possivel salvar as alteracoes.");
     } finally {
@@ -106,34 +105,53 @@ export function EditClientScreen({ client, onBack, onSave }: EditClientScreenPro
     }
   }
 
-  async function pickReferencePhoto() {
+  function updatePoolSchedule(poolId: string, update: Partial<PoolScheduleEdit>) {
     setError("");
+    setPoolSchedules((current) => ({
+      ...current,
+      [poolId]: {
+        ...current[poolId],
+        ...update,
+      },
+    }));
+  }
 
-    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-    if (!permissionResult.granted) {
-      setError("Permita o acesso as imagens para adicionar a foto de referencia.");
+  function handlePoolPlanChange(poolId: string, plan: PlanoAtendimento) {
+    if (plan === "todo_dia") {
+      updatePoolSchedule(poolId, {
+        diasAtendimento: weekDayOptions,
+        frequenciaSemanal: 7,
+        planoAtendimento: plan,
+      });
       return;
     }
 
-    const pickerResult = await ImagePicker.launchImageLibraryAsync({
-      allowsEditing: false,
-      mediaTypes: ["images"],
-      quality: 1,
+    updatePoolSchedule(poolId, { planoAtendimento: plan });
+  }
+
+  function handlePoolFrequencyChange(poolId: string, frequency: FrequenciaSemanal) {
+    const currentSchedule = poolSchedules[poolId];
+    updatePoolSchedule(poolId, {
+      diasAtendimento:
+        frequency === 7 ? weekDayOptions : currentSchedule.diasAtendimento.slice(0, frequency),
+      frequenciaSemanal: frequency,
     });
+  }
 
-    if (pickerResult.canceled) {
+  function togglePoolWeekDay(poolId: string, day: WeekDay) {
+    const schedule = poolSchedules[poolId];
+
+    if (schedule.planoAtendimento === "todo_dia") {
       return;
     }
 
-    const selectedPhotoUri = pickerResult.assets[0]?.uri;
+    const selectedDays = schedule.diasAtendimento.includes(day)
+      ? schedule.diasAtendimento.filter((selectedDay) => selectedDay !== day)
+      : schedule.diasAtendimento.length < (schedule.frequenciaSemanal ?? 0)
+        ? [...schedule.diasAtendimento, day]
+        : schedule.diasAtendimento;
 
-    if (!selectedPhotoUri) {
-      setError("Nao foi possivel carregar a imagem selecionada.");
-      return;
-    }
-
-    setReferencePhotoUri(selectedPhotoUri);
+    updatePoolSchedule(poolId, { diasAtendimento: selectedDays });
   }
 
   return (
@@ -162,30 +180,77 @@ export function EditClientScreen({ client, onBack, onSave }: EditClientScreenPro
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.groupTitle}>Foto de Referencia da Piscina</Text>
+          <Text style={styles.groupTitle}>Agenda de atendimento</Text>
           <Text selectable style={styles.helperText}>
-            Essa foto sera usada para identificar esta piscina em todo o aplicativo.
+            Configure cada piscina separadamente. O nome e o histórico da piscina serão preservados.
           </Text>
-          <PoolReferencePhoto size="banner" uri={referencePhotoUri} />
-          <PrimaryButton
-            onPress={pickReferencePhoto}
-            style={styles.photoButton}
-            title={referencePhotoUri ? "Alterar foto" : "Selecionar imagem"}
-          />
-        </View>
+          {pools.length > 0 ? pools.map((pool) => {
+            const schedule = poolSchedules[pool.id];
 
-        <View style={styles.card}>
-          <Text style={styles.groupTitle}>Plano de atendimento</Text>
-          <View style={styles.optionGrid}>
-            {planOptions.map((option) => (
-              <PlanOption
-                key={option}
-                label={clientPlanLabels[option]}
-                onPress={() => setPlan(option)}
-                selected={plan === option}
-              />
-            ))}
-          </View>
+            return (
+              <View key={pool.id} style={styles.scheduleCard}>
+                <Text selectable style={styles.poolScheduleTitle}>{pool.nome}</Text>
+                <Text style={styles.label}>Plano de atendimento</Text>
+                <View style={styles.optionGrid}>
+                  {planOptions.map((option) => (
+                    <PlanOption
+                      key={option}
+                      label={planoAtendimentoLabels[option]}
+                      onPress={() => handlePoolPlanChange(pool.id, option)}
+                      selected={schedule.planoAtendimento === option}
+                    />
+                  ))}
+                </View>
+
+                {schedule.planoAtendimento !== "avulso" ? (
+                  <>
+                    <Text style={styles.label}>Frequência semanal</Text>
+                    <View style={styles.optionGrid}>
+                      {frequencyOptions.map((frequency) => (
+                        <PlanOption
+                          key={frequency}
+                          label={frequenciaSemanalLabels[frequency]}
+                          onPress={() => handlePoolFrequencyChange(pool.id, frequency)}
+                          selected={schedule.frequenciaSemanal === frequency}
+                        />
+                      ))}
+                    </View>
+
+                    <Text style={styles.label}>Dias de atendimento</Text>
+                    <View style={styles.dayGrid}>
+                      {weekDayOptions.map((day) => (
+                        <PlanOption
+                          key={day}
+                          label={weekDayLabels[day]}
+                          onPress={() => togglePoolWeekDay(pool.id, day)}
+                          selected={schedule.diasAtendimento.includes(day)}
+                        />
+                      ))}
+                    </View>
+                  </>
+                ) : null}
+
+                <Text style={styles.label}>Responsável padrão</Text>
+                <View style={styles.optionGrid}>
+                  <PlanOption
+                    label="Sem responsável"
+                    onPress={() => updatePoolSchedule(pool.id, { funcionarioId: null })}
+                    selected={!schedule.funcionarioId}
+                  />
+                  {employees.map((employee) => (
+                    <PlanOption
+                      key={employee.id}
+                      label={employee.name}
+                      onPress={() => updatePoolSchedule(pool.id, { funcionarioId: employee.id })}
+                      selected={schedule.funcionarioId === employee.id}
+                    />
+                  ))}
+                </View>
+              </View>
+            );
+          }) : (
+            <Text selectable style={styles.helperText}>Este cliente não possui piscina vinculada.</Text>
+          )}
         </View>
 
         <View style={styles.card}>
@@ -228,56 +293,6 @@ export function EditClientScreen({ client, onBack, onSave }: EditClientScreenPro
               style={[styles.input, styles.textArea]}
               textAlignVertical="top"
               value={notes}
-            />
-          </View>
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.groupTitle}>Piscina principal</Text>
-          <FormField
-            label="Nome da piscina"
-            onChangeText={setPoolName}
-            placeholder="Piscina principal"
-            value={poolName}
-          />
-          <FormField
-            label="Tipo da piscina"
-            onChangeText={setPoolType}
-            placeholder="Fibra, vinil ou alvenaria"
-            value={poolType}
-          />
-          <FormField
-            keyboardType="decimal-pad"
-            label="Litros"
-            onChangeText={setLiters}
-            placeholder="30000"
-            value={liters}
-          />
-          <FormField
-            keyboardType="decimal-pad"
-            label="Valor mensal da limpeza"
-            onChangeText={setMonthlyValue}
-            placeholder="350,00"
-            value={monthlyValue}
-          />
-          <FormField
-            keyboardType="number-pad"
-            label="Dia de vencimento"
-            onChangeText={setDueDay}
-            placeholder="10"
-            value={dueDay}
-          />
-
-          <View style={styles.field}>
-            <Text style={styles.label}>Observacoes da piscina</Text>
-            <TextInput
-              multiline
-              onChangeText={setPoolNotes}
-              placeholder="Observacoes da piscina"
-              placeholderTextColor={colors.muted}
-              style={[styles.input, styles.textArea]}
-              textAlignVertical="top"
-              value={poolNotes}
             />
           </View>
         </View>
@@ -372,6 +387,9 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingTop: 28,
   },
+  dayGrid: {
+    gap: 10,
+  },
   error: {
     backgroundColor: "rgba(231, 76, 60, 0.18)",
     borderColor: "rgba(231, 76, 60, 0.44)",
@@ -456,9 +474,21 @@ const styles = StyleSheet.create({
   photoButton: {
     height: 50,
   },
+  poolScheduleTitle: {
+    color: colors.primaryLight,
+    fontSize: 18,
+    fontWeight: "900",
+  },
   root: {
     backgroundColor: colors.background,
     flex: 1,
+  },
+  scheduleCard: {
+    borderColor: colors.border,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 14,
+    padding: 14,
   },
   radioControl: {
     borderColor: colors.muted,

@@ -45,6 +45,7 @@ import type { UsuarioPerfil } from "./src/types/usuario";
 import type { Visita, VisitaOrigem, VisitaStatus } from "./src/types/visita";
 import { getAgendaItemsForLocalDay } from "./src/utils/daily-agenda";
 import { isSameLocalDay, parseLocalDate } from "./src/utils/local-date";
+import { isPoolScheduleIncomplete, type PoolScheduleEdit } from "./src/utils/pool-schedule";
 import {
   type ProductRequest,
   type ProductRequestItem,
@@ -115,6 +116,7 @@ function AppContent() {
   const [agendaItems, setAgendaItems] = useState<AgendaItem[]>([]);
   const [agendaError, setAgendaError] = useState("");
   const [agendaLoading, setAgendaLoading] = useState(false);
+  const [scheduleRepairMessage, setScheduleRepairMessage] = useState("");
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [orphanVisits, setOrphanVisits] = useState<Visita[]>([]);
   const [paymentStatuses, setPaymentStatuses] = useState<PaymentStatuses>({});
@@ -136,6 +138,10 @@ function AppContent() {
         pools,
       }),
     [agendaItems, clients, employees, pools],
+  );
+  const incompleteSchedulePools = useMemo(
+    () => pools.filter(isPoolScheduleIncomplete),
+    [pools],
   );
   const selectedAgendaItem = scheduledAgendaItems.find((item) => item.id === selectedAgendaItemId);
   const selectedAgendaClient = clients.find(
@@ -496,10 +502,26 @@ function AppContent() {
     setClientsError("");
 
     try {
+      let repairedPoolIds: string[] = [];
+
+      try {
+        repairedPoolIds = await piscinasRepository.repairLegacySchedulesByEmpresa(empresaId);
+      } catch (repairError) {
+        console.warn("Nao foi possivel normalizar agendas antigas automaticamente.", repairError);
+        setScheduleRepairMessage(
+          "Algumas agendas antigas não puderam ser normalizadas automaticamente. Revise as piscinas listadas abaixo.",
+        );
+      }
+
       const [firestoreClients, firestorePools] = await Promise.all([
         clientesRepository.listByEmpresa(empresaId),
         piscinasRepository.listByEmpresa(empresaId),
       ]);
+      if (repairedPoolIds.length > 0) {
+        setScheduleRepairMessage(
+          `${repairedPoolIds.length} piscina(s) antiga(s) tiveram a agenda recuperada de campos compativeis.`,
+        );
+      }
       const activePools = firestorePools
         .filter((pool) => pool.status !== "inativa")
         .map(sanitizePoolReferencePhoto);
@@ -754,6 +776,7 @@ function AppContent() {
         const initialReferencePhotoUrl = getPersistedPhotoUri(clientData.referencePhotoUri);
         const initialReferencePhotoData = initialReferencePhotoUrl ? { fotoReferenciaUrl: initialReferencePhotoUrl } : {};
         const piscinaId = await piscinasRepository.create({
+          ativo: true,
           clienteId,
           diaVencimento: clientData.diaVencimento,
           empresaId: authenticatedUserProfile.empresaId,
@@ -764,6 +787,7 @@ function AppContent() {
           planoAtendimento: mapClientPlanToPlanoAtendimento(clientData.plan),
           dataAvulsa: clientData.dataAtendimentoAvulso ?? "",
           diaMensal: clientData.diaMesAtendimento,
+          frequenciaSemanal: clientData.frequenciaSemanal,
           diasAtendimento: clientData.diasAtendimento ?? [],
           status: "ativa",
           tipo: clientData.poolType,
@@ -789,6 +813,7 @@ function AppContent() {
           referencePhotoUri: photoFields?.fotoReferenciaUrl ?? initialReferencePhotoUrl,
         };
         const newPool: Piscina = {
+          ativo: true,
           clienteId,
           diaVencimento: clientData.diaVencimento,
           empresaId: authenticatedUserProfile.empresaId,
@@ -801,6 +826,7 @@ function AppContent() {
           planoAtendimento: mapClientPlanToPlanoAtendimento(clientData.plan),
           dataAvulsa: clientData.dataAtendimentoAvulso ?? "",
           diaMensal: clientData.diaMesAtendimento,
+          frequenciaSemanal: clientData.frequenciaSemanal,
           diasAtendimento: clientData.diasAtendimento ?? [],
           status: "ativa",
           tipo: clientData.poolType,
@@ -828,6 +854,7 @@ function AppContent() {
     setClients((currentClients) => [newClient, ...currentClients]);
     setPools((currentPools) => [
       {
+        ativo: true,
         clienteId: newClient.id,
         diaVencimento: newClient.diaVencimento,
         empresaId: "test-mode",
@@ -839,6 +866,7 @@ function AppContent() {
         planoAtendimento: mapClientPlanToPlanoAtendimento(newClient.plan),
         dataAvulsa: newClient.dataAtendimentoAvulso ?? "",
         diaMensal: newClient.diaMesAtendimento,
+        frequenciaSemanal: newClient.frequenciaSemanal,
         diasAtendimento: newClient.diasAtendimento ?? [],
         status: "ativa",
         tipo: newClient.poolType,
@@ -893,6 +921,7 @@ function AppContent() {
 
           await withOperationTimeout(
             piscinasRepository.update(selectedPoolId, {
+              ativo: true,
               clienteId: nextPoolData.clienteId,
               diaVencimento: nextPoolData.diaVencimento,
               empresaId: authenticatedUserProfile.empresaId,
@@ -951,6 +980,7 @@ function AppContent() {
           : {};
         const piscinaId = await withOperationTimeout(
           piscinasRepository.create({
+            ativo: true,
             clienteId: poolData.clienteId,
             diaVencimento: poolData.diaVencimento,
             empresaId: authenticatedUserProfile.empresaId,
@@ -1034,6 +1064,7 @@ function AppContent() {
     setPools((currentPools) => [
       {
         ...poolData,
+        ativo: true,
         empresaId: "test-mode",
         id: String(Date.now()),
         status: "ativa",
@@ -1207,7 +1238,7 @@ function AppContent() {
     );
   }
 
-  async function handleUpdateClient(clientData: ClientFormData) {
+  async function handleUpdateClient(clientData: ClientFormData, poolSchedules: PoolScheduleEdit[]) {
     if (!selectedClientId) {
       return;
     }
@@ -1224,117 +1255,35 @@ function AppContent() {
           telefone: clientData.phone,
         });
 
-        if (clientData.piscinaId) {
-          const piscinaId = clientData.piscinaId;
-          const currentPool = pools.find((pool) => pool.id === piscinaId);
-          const uploadedPhoto = await uploadPoolReferencePhotoIfNeeded(
-            authenticatedUserProfile.empresaId,
-            selectedClientId,
-            piscinaId,
-            clientData.referencePhotoUri,
+        for (const schedule of poolSchedules) {
+          const currentPool = pools.find(
+            (pool) => pool.id === schedule.piscinaId && pool.clienteId === selectedClientId,
           );
-          const photoFields = getUploadedPhotoFields(uploadedPhoto);
-          const existingPhotoUrl =
-            getPersistedPhotoUri(currentPool?.fotoReferenciaUrl) ??
-            getPersistedPhotoUri(clientData.referencePhotoUri);
-          clientData = {
-            ...clientData,
-            referencePhotoUri: photoFields?.fotoReferenciaUrl ?? existingPhotoUrl,
-          };
-          await piscinasRepository.update(piscinaId, {
-            diaVencimento: clientData.diaVencimento,
-            fotoReferenciaPath: photoFields?.fotoReferenciaPath ?? currentPool?.fotoReferenciaPath,
-            fotoReferenciaUrl: clientData.referencePhotoUri ?? "",
-            litros: clientData.liters,
-            nome: clientData.poolName?.trim() || "Piscina principal",
-            observacoes: clientData.poolNotes ?? "",
-            planoAtendimento: mapClientPlanToPlanoAtendimento(clientData.plan),
-            dataAvulsa: clientData.dataAtendimentoAvulso ?? "",
-            diaMensal: clientData.diaMesAtendimento,
-            diasAtendimento: clientData.diasAtendimento ?? [],
-            tipo: clientData.poolType,
-            valorMensal: clientData.valorMensal,
+
+          if (!currentPool) {
+            throw new Error("Piscina vinculada nao encontrada para atualizar a agenda.");
+          }
+
+          await piscinasRepository.update(currentPool.id, {
+            diasAtendimento: schedule.diasAtendimento,
+            frequenciaSemanal: schedule.frequenciaSemanal,
+            funcionarioId: schedule.funcionarioId ?? null,
+            planoAtendimento: schedule.planoAtendimento,
           });
           await refreshFutureSmartAgendaForPool(authenticatedUserProfile.empresaId, {
             ...currentPool,
-            clienteId: selectedClientId,
-            diaVencimento: clientData.diaVencimento,
-            empresaId: authenticatedUserProfile.empresaId,
-            fotoReferenciaPath: photoFields?.fotoReferenciaPath ?? currentPool?.fotoReferenciaPath,
-            fotoReferenciaUrl: clientData.referencePhotoUri ?? "",
-            id: piscinaId,
-            litros: clientData.liters,
-            nome: clientData.poolName?.trim() || "Piscina principal",
-            observacoes: clientData.poolNotes ?? "",
-            planoAtendimento: mapClientPlanToPlanoAtendimento(clientData.plan),
-            dataAvulsa: clientData.dataAtendimentoAvulso ?? "",
-            diaMensal: clientData.diaMesAtendimento,
-            diasAtendimento: clientData.diasAtendimento ?? [],
-            status: "ativa",
-            tipo: clientData.poolType,
-            valorMensal: clientData.valorMensal,
+            diasAtendimento: schedule.diasAtendimento,
+            frequenciaSemanal: schedule.frequenciaSemanal,
+            funcionarioId: schedule.funcionarioId ?? null,
+            planoAtendimento: schedule.planoAtendimento,
           }).catch((error: unknown) => {
-            setAgendaError(getFirestoreFriendlyError(error, "Cliente salvo, mas nao foi possivel atualizar as visitas futuras."));
+            setAgendaError(
+              getFirestoreFriendlyError(
+                error,
+                "Cliente salvo, mas nao foi possivel atualizar as visitas futuras.",
+              ),
+            );
           });
-          showPoolPhotoUploadWarning(uploadedPhoto.warningMessage);
-        } else {
-          const initialReferencePhotoUrl = getPersistedPhotoUri(clientData.referencePhotoUri);
-          const initialReferencePhotoData = initialReferencePhotoUrl ? { fotoReferenciaUrl: initialReferencePhotoUrl } : {};
-          const piscinaId = await piscinasRepository.create({
-            clienteId: selectedClientId,
-            diaVencimento: clientData.diaVencimento,
-            empresaId: authenticatedUserProfile.empresaId,
-            ...initialReferencePhotoData,
-            litros: clientData.liters,
-            nome: clientData.poolName?.trim() || "Piscina principal",
-            observacoes: clientData.poolNotes ?? "",
-            planoAtendimento: mapClientPlanToPlanoAtendimento(clientData.plan),
-            dataAvulsa: clientData.dataAtendimentoAvulso ?? "",
-            diaMensal: clientData.diaMesAtendimento,
-            diasAtendimento: clientData.diasAtendimento ?? [],
-            status: "ativa",
-            tipo: clientData.poolType,
-            valorMensal: clientData.valorMensal,
-          });
-          const uploadedPhoto = await uploadPoolReferencePhotoIfNeeded(
-            authenticatedUserProfile.empresaId,
-            selectedClientId,
-            piscinaId,
-            clientData.referencePhotoUri,
-          );
-
-          const photoFields = getUploadedPhotoFields(uploadedPhoto);
-
-          if (photoFields) {
-            await piscinasRepository.update(piscinaId, photoFields);
-          }
-
-          clientData = {
-            ...clientData,
-            piscinaId,
-            referencePhotoUri: photoFields?.fotoReferenciaUrl ?? initialReferencePhotoUrl,
-          };
-          await refreshFutureSmartAgendaForPool(authenticatedUserProfile.empresaId, {
-            clienteId: selectedClientId,
-            diaVencimento: clientData.diaVencimento,
-            empresaId: authenticatedUserProfile.empresaId,
-            fotoReferenciaPath: photoFields?.fotoReferenciaPath,
-            fotoReferenciaUrl: clientData.referencePhotoUri ?? "",
-            id: piscinaId,
-            litros: clientData.liters,
-            nome: clientData.poolName?.trim() || "Piscina principal",
-            observacoes: clientData.poolNotes ?? "",
-            planoAtendimento: mapClientPlanToPlanoAtendimento(clientData.plan),
-            dataAvulsa: clientData.dataAtendimentoAvulso ?? "",
-            diaMensal: clientData.diaMesAtendimento,
-            diasAtendimento: clientData.diasAtendimento ?? [],
-            status: "ativa",
-            tipo: clientData.poolType,
-            valorMensal: clientData.valorMensal,
-          }).catch((error: unknown) => {
-            setAgendaError(getFirestoreFriendlyError(error, "Cliente salvo, mas nao foi possivel atualizar as visitas futuras."));
-          });
-          showPoolPhotoUploadWarning(uploadedPhoto.warningMessage);
         }
       } catch (error) {
         throw new Error(getFirestoreFriendlyError(error, "Nao foi possivel atualizar cliente e piscina no Firestore."));
@@ -1346,29 +1295,24 @@ function AppContent() {
         client.id === selectedClientId ? { id: client.id, ...clientData } : client,
       ),
     );
-    if (clientData.piscinaId) {
-      setPools((currentPools) =>
-        currentPools.map((pool) =>
-          pool.id === clientData.piscinaId
+    const schedulesByPoolId = new Map(poolSchedules.map((schedule) => [schedule.piscinaId, schedule]));
+    setPools((currentPools) =>
+      currentPools.map((pool) => {
+        const schedule = schedulesByPoolId.get(pool.id);
+
+        return {
+          ...pool,
+          ...(schedule
             ? {
-                ...pool,
-                diaVencimento: clientData.diaVencimento,
-                fotoReferenciaPath: pool.fotoReferenciaPath,
-                fotoReferenciaUrl: getPersistedPhotoUri(clientData.referencePhotoUri),
-                litros: clientData.liters,
-                nome: clientData.poolName?.trim() || "Piscina principal",
-                observacoes: clientData.poolNotes ?? "",
-                planoAtendimento: mapClientPlanToPlanoAtendimento(clientData.plan),
-                dataAvulsa: clientData.dataAtendimentoAvulso ?? "",
-                diaMensal: clientData.diaMesAtendimento,
-                diasAtendimento: clientData.diasAtendimento ?? [],
-                tipo: clientData.poolType,
-                valorMensal: clientData.valorMensal,
+                diasAtendimento: schedule.diasAtendimento,
+                frequenciaSemanal: schedule.frequenciaSemanal,
+                funcionarioId: schedule.funcionarioId ?? null,
+                planoAtendimento: schedule.planoAtendimento,
               }
-            : pool,
-        ),
-      );
-    }
+            : {}),
+        };
+      }),
+    );
     setCurrentScreen("client-detail");
   }
 
@@ -2158,8 +2102,10 @@ function AppContent() {
       {currentScreen === "edit-client" && selectedClient && canAccessClients ? (
         <EditClientScreen
           client={selectedClient}
+          employees={employees.filter((employee) => employee.status === "active")}
           onBack={() => setCurrentScreen("client-detail")}
           onSave={handleUpdateClient}
+          pools={selectedClientPools}
         />
       ) : null}
 
@@ -2209,13 +2155,16 @@ function AppContent() {
           clients={clients}
           employees={canAccessAdmin ? employees.filter((employee) => employee.status === "active") : []}
           errorMessage={agendaError}
+          incompleteSchedulePools={incompleteSchedulePools}
           loading={agendaLoading}
           onBack={() => setCurrentScreen("home")}
           onAddAgendaItem={handleAddAgendaItem}
           onAssignAgendaItem={handleAssignAgendaItem}
           canDistribute={canAccessAdmin}
+          onEditIncompletePool={handleOpenEditPool}
           onStartAttendance={handleStartAgendaAttendance}
           onUpdateStatus={handleUpdateAgendaStatus}
+          scheduleRepairMessage={scheduleRepairMessage}
         />
       ) : null}
 
