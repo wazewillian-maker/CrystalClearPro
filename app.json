@@ -17,9 +17,6 @@
         "monochromeImage": "./assets/branding/icon.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": [
-        "android.permission.RECORD_AUDIO"
-      ],
       "package": "com.crystalclear.CrystalClearPro"
     },
     "web": {
@@ -29,8 +26,9 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Permita que o Crystal Clear Pro use a camera para registrar as fotos do atendimento.",
-          "photosPermission": "Permita que o Crystal Clear Pro acesse suas fotos para registrar o atendimento."
+          "cameraPermission": "Permita que o Crystal Clear Pro use a camera para registrar piscinas e atendimentos.",
+          "microphonePermission": false,
+          "photosPermission": "Permita que o Crystal Clear Pro acesse suas fotos para registrar piscinas e atendimentos."
         }
       ],
       [

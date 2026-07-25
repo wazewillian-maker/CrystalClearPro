@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { StatusBar } from "expo-status-bar";
 
 import { PoolReferencePhoto } from "../components/pool-reference-photo";
 import { PrimaryButton } from "../components/primary-button";
+import { getPoolPhotoPermissionError, optimizePoolPhoto } from "../services/pool-photo-service";
 import colors from "../theme/colors";
 import { weekDayLabels, type Client, type WeekDay } from "../types/client";
 import {
@@ -20,7 +21,12 @@ import {
 const planOptions: PlanoAtendimento[] = ["mensal", "quinzenal", "semanal", "todo_dia", "avulso"];
 const frequencyOptions: FrequenciaSemanalEditavel[] = [1, 2, 3, 4, 5, 6, 7];
 const weekDayOptions: WeekDay[] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-const SAVE_TIMEOUT_MS = 20000;
+
+export type PoolSaveResult = {
+  photoUploadPending?: boolean;
+  piscinaId: string;
+  warningMessage?: string;
+};
 
 type NewPoolScreenProps = {
   canViewContactData?: boolean;
@@ -30,7 +36,7 @@ type NewPoolScreenProps = {
   initialClientId?: string;
   loadingClients?: boolean;
   onBack: () => void;
-  onSave: (pool: PiscinaFormData) => Promise<void> | void;
+  onSave: (pool: PiscinaFormData, persistedPoolId?: string) => Promise<PoolSaveResult>;
 };
 
 export function NewPoolScreen({
@@ -50,6 +56,10 @@ export function NewPoolScreen({
     typeof editingPool?.litros === "number" && Number.isFinite(editingPool.litros) ? String(editingPool.litros) : "",
   );
   const [referencePhotoUri, setReferencePhotoUri] = useState(editingPool?.fotoReferenciaUrl ?? "");
+  const [referencePhotoRemoved, setReferencePhotoRemoved] = useState(false);
+  const [confirmPhotoRemoval, setConfirmPhotoRemoval] = useState(false);
+  const [persistedPoolId, setPersistedPoolId] = useState<string | undefined>(editingPool?.id);
+  const [processingPhoto, setProcessingPhoto] = useState(false);
   const [plan, setPlan] = useState<PlanoAtendimento>(editingPool?.planoAtendimento ?? "mensal");
   const [monthlyValue, setMonthlyValue] = useState(
     typeof editingPool?.valorMensal === "number" && Number.isFinite(editingPool.valorMensal)
@@ -72,6 +82,7 @@ export function NewPoolScreen({
   const [observations, setObservations] = useState(editingPool?.observacoes ?? "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const saveInProgressRef = useRef(false);
 
   useEffect(() => {
     if (editingPool?.clienteId && clients.some((client) => client.id === editingPool.clienteId)) {
@@ -127,28 +138,58 @@ export function NewPoolScreen({
     setServiceWeekDays((currentDays) => (nextFrequency === 7 ? weekDayOptions : currentDays.slice(0, nextFrequency)));
   }
 
-  async function pickReferencePhoto() {
+  async function selectReferencePhoto(source: "camera" | "gallery") {
     setError("");
+    setProcessingPhoto(true);
 
-    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    try {
+      const permissionResult =
+        source === "camera"
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
 
-    if (!permissionResult.granted) {
-      setError("Permita o acesso as imagens para adicionar a foto de referencia.");
-      return;
-    }
+      if (!permissionResult.granted) {
+        setError(getPoolPhotoPermissionError(source));
+        return;
+      }
 
-    const pickerResult = await ImagePicker.launchImageLibraryAsync({
-      allowsEditing: false,
-      mediaTypes: ["images"],
-      quality: 1,
-    });
+      const pickerOptions: ImagePicker.ImagePickerOptions = {
+        allowsEditing: false,
+        mediaTypes: ["images"],
+        quality: 0.82,
+      };
+      const pickerResult =
+        source === "camera"
+          ? await ImagePicker.launchCameraAsync(pickerOptions)
+          : await ImagePicker.launchImageLibraryAsync(pickerOptions);
 
-    if (!pickerResult.canceled) {
-      setReferencePhotoUri(pickerResult.assets[0]?.uri ?? "");
+      if (!pickerResult.canceled && pickerResult.assets[0]?.uri) {
+        const optimizedUri = await optimizePoolPhoto(
+          pickerResult.assets[0].uri,
+          pickerResult.assets[0].file,
+        );
+        setReferencePhotoUri(optimizedUri);
+        setReferencePhotoRemoved(false);
+        setConfirmPhotoRemoval(false);
+      }
+    } catch (photoError) {
+      setError(
+        source === "camera"
+          ? "Não foi possível abrir a câmera. No Web, escolha uma foto da galeria."
+          : photoError instanceof Error
+            ? photoError.message
+            : "Não foi possível preparar a foto selecionada.",
+      );
+    } finally {
+      setProcessingPhoto(false);
     }
   }
 
   async function handleSave() {
+    if (saveInProgressRef.current) {
+      return;
+    }
+
     if (clients.length === 0) {
       setError("Cadastre um cliente na Administração antes de adicionar uma piscina.");
       return;
@@ -199,13 +240,15 @@ export function NewPoolScreen({
     }
 
     setError("");
+    saveInProgressRef.current = true;
     setSaving(true);
 
     try {
-      await withTimeout(Promise.resolve(onSave({
+      const saveResult = await onSave({
         clienteId,
         diaVencimento: parsedDueDay,
         fotoReferenciaUrl: referencePhotoUri || "",
+        removerFotoReferencia: referencePhotoRemoved,
         litros: parsedLiters,
         nome: name.trim(),
         observacoes: observations.trim(),
@@ -216,10 +259,19 @@ export function NewPoolScreen({
         diasAtendimento: needsWeekDays ? serviceWeekDays : [],
         tipo: poolType.trim(),
         valorMensal: parsedMonthlyValue,
-      })), SAVE_TIMEOUT_MS, "Tempo esgotado ao salvar a piscina. Tente novamente.");
+      }, persistedPoolId);
+      setPersistedPoolId(saveResult.piscinaId);
+
+      if (saveResult.photoUploadPending) {
+        setError(
+          saveResult.warningMessage ??
+            "Piscina salva, mas a foto não foi enviada. Tente novamente para concluir o upload sem criar outra piscina.",
+        );
+      }
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Nao foi possivel salvar a piscina.");
     } finally {
+      saveInProgressRef.current = false;
       setSaving(false);
     }
   }
@@ -299,16 +351,64 @@ export function NewPoolScreen({
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.groupTitle}>Foto de Referencia da Piscina</Text>
+          <Text style={styles.groupTitle}>Foto de referência da piscina</Text>
           <Text selectable style={styles.helperText}>
-            Foto sera enviada em uma proxima atualizacao.
+            Tire uma foto ou escolha uma imagem. Ela será reduzida antes do envio.
           </Text>
           <PoolReferencePhoto size="banner" uri={referencePhotoUri} />
-          <PrimaryButton
-            onPress={pickReferencePhoto}
-            style={styles.photoButton}
-            title={referencePhotoUri ? "Alterar foto" : "Selecionar imagem"}
-          />
+          <View style={styles.photoActions}>
+            <PrimaryButton
+              disabled={processingPhoto || saving}
+              loading={processingPhoto}
+              onPress={() => void selectReferencePhoto("camera")}
+              style={styles.photoActionButton}
+              title="Tirar foto"
+            />
+            <PrimaryButton
+              disabled={processingPhoto || saving}
+              onPress={() => void selectReferencePhoto("gallery")}
+              style={styles.photoActionButton}
+              title="Escolher da galeria"
+              variant="secondary"
+            />
+          </View>
+          {referencePhotoUri ? (
+            confirmPhotoRemoval ? (
+              <View style={styles.photoRemovalConfirmation}>
+                <Text selectable style={styles.helperText}>
+                  Remover a foto de referência desta piscina?
+                </Text>
+                <View style={styles.photoActions}>
+                  <PrimaryButton
+                    disabled={processingPhoto || saving}
+                    onPress={() => {
+                      setReferencePhotoUri("");
+                      setReferencePhotoRemoved(true);
+                      setConfirmPhotoRemoval(false);
+                      setError("");
+                    }}
+                    style={styles.photoActionButton}
+                    title="Confirmar remoção"
+                    variant="danger"
+                  />
+                  <PrimaryButton
+                    disabled={processingPhoto || saving}
+                    onPress={() => setConfirmPhotoRemoval(false)}
+                    style={styles.photoActionButton}
+                    title="Cancelar"
+                    variant="secondary"
+                  />
+                </View>
+              </View>
+            ) : (
+              <PrimaryButton
+                disabled={processingPhoto || saving}
+                onPress={() => setConfirmPhotoRemoval(true)}
+                title="Remover foto"
+                variant="danger"
+              />
+            )
+          ) : null}
         </View>
 
         <View style={styles.card}>
@@ -445,11 +545,17 @@ export function NewPoolScreen({
         ) : null}
 
         <PrimaryButton
-          disabled={clients.length === 0 || loadingClients}
+          disabled={clients.length === 0 || loadingClients || processingPhoto || saving}
           icon="+"
           loading={saving}
           onPress={handleSave}
-          title={editingPool ? "Salvar alterações" : "Salvar piscina"}
+          title={
+            persistedPoolId && !editingPool
+              ? "Tentar enviar foto novamente"
+              : editingPool
+                ? "Salvar alterações"
+                : "Salvar piscina"
+          }
           variant="success"
         />
       </ScrollView>
@@ -487,17 +593,6 @@ function normalizeEditableFrequency(frequency?: number): FrequenciaSemanalEditav
   }
 
   return Math.min(frequency, 7) as FrequenciaSemanalEditavel;
-}
-
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(message)), timeoutMs);
-
-    promise
-      .then(resolve)
-      .catch(reject)
-      .finally(() => clearTimeout(timer));
-  });
 }
 
 const styles = StyleSheet.create({
@@ -616,8 +711,17 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "900",
   },
-  photoButton: {
-    height: 50,
+  photoActionButton: {
+    flex: 1,
+    minWidth: 150,
+  },
+  photoActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  photoRemovalConfirmation: {
+    gap: 10,
   },
   planOption: {
     backgroundColor: colors.input,

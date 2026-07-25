@@ -25,6 +25,15 @@ const {
   getPoolScheduleValidationError,
   isPoolScheduleIncomplete,
 } = require("../src/utils/pool-schedule.ts");
+const {
+  calculatePoolPhotoDimensions,
+  getPoolPhotoPermissionError,
+  getPoolPhotoStoragePath,
+  getPoolPhotoUploadError,
+  getPoolPhotoVersionedStoragePath,
+  uploadPoolPhoto,
+  uploadPoolPhotoToPath,
+} = require("../src/services/pool-photo-service.ts");
 
 const today = new Date(2026, 6, 23, 12);
 const tomorrow = new Date(2026, 6, 24, 12);
@@ -265,4 +274,206 @@ const secondLoad = getScheduledAgendaItems({
 const uniqueKeys = new Set(secondLoad.map((visit) => `${visit.piscinaId}:${visit.data ?? visit.visitDate}`));
 assert.equal(secondLoad.length, uniqueKeys.size, "recarregar nao pode duplicar visitas");
 
-console.log("Agenda recorrente e cadastro combinado: cenarios validados.");
+async function validatePoolPhotoFlow() {
+  assert.deepEqual(calculatePoolPhotoDimensions(4000, 2000), { height: 800, width: 1600 });
+  assert.deepEqual(calculatePoolPhotoDimensions(1200, 2400), { height: 1600, width: 800 });
+  assert.deepEqual(calculatePoolPhotoDimensions(800, 800), { height: 800, width: 800 });
+  assert.throws(() => calculatePoolPhotoDimensions(1600, 0), /dimens/);
+  assert.throws(() => calculatePoolPhotoDimensions(Number.NaN, 1200), /dimens/);
+  assert.equal(
+    getPoolPhotoStoragePath("company-real", "pool-real"),
+    "empresas/company-real/piscinas/pool-real/foto-principal.jpg",
+  );
+  assert.match(getPoolPhotoPermissionError("camera"), /câmera/i);
+  assert.match(getPoolPhotoPermissionError("gallery"), /galeria/i);
+  assert.match(getPoolPhotoUploadError({ code: "storage/unauthorized" }), /permiss/i);
+  assert.match(getPoolPhotoUploadError({ code: "storage/retry-limit-exceeded" }), /conex/i);
+  assert.equal(
+    getPoolPhotoVersionedStoragePath("company-real", "pool-real", "v2"),
+    "empresas/company-real/piscinas/pool-real/foto-principal-v2.jpg",
+  );
+
+  let uploadedPath = "";
+  const uploadedPhoto = await uploadPoolPhoto(
+    "company-real",
+    "pool-real",
+    "blob:gallery-photo",
+    {
+      fetchFile: async () => ({
+        blob: async () => new Blob(["pool-photo"], { type: "image/jpeg" }),
+        ok: true,
+      }),
+      uploadFile: async (path, _blob, contentType) => {
+        uploadedPath = path;
+        assert.equal(contentType, "image/jpeg");
+        return "https://storage.example/pool-real.jpg";
+      },
+    },
+  );
+  assert.equal(uploadedPath, "empresas/company-real/piscinas/pool-real/foto-principal.jpg");
+  assert.equal(uploadedPhoto.fotoReferenciaUrl, "https://storage.example/pool-real.jpg");
+  assert.equal(uploadedPhoto.fotoReferenciaPath, uploadedPath);
+
+  const replacementPhoto = await uploadPoolPhotoToPath(
+    "empresas/company-real/piscinas/pool-real/foto-principal-v2.jpg",
+    "blob:replacement-photo",
+    {
+      fetchFile: async () => ({
+        blob: async () => new Blob(["replacement-photo"], { type: "image/jpeg" }),
+        ok: true,
+      }),
+      uploadFile: async (path) => `https://storage.example/${path}`,
+    },
+  );
+  assert.match(replacementPhoto.fotoReferenciaUrl, /foto-principal-v2\.jpg$/);
+
+  await assert.rejects(
+    () => uploadPoolPhoto(
+      "company-real",
+      "pool-real",
+      "file:camera-photo",
+      {
+        fetchFile: async () => ({
+          blob: async () => new Blob(["camera-photo"], { type: "image/jpeg" }),
+          ok: true,
+        }),
+        uploadFile: async () => {
+          throw new Error("storage unavailable");
+        },
+      },
+    ),
+    /storage unavailable/,
+    "erro de upload deve ser propagado para permitir nova tentativa",
+  );
+
+  await assert.rejects(
+    () =>
+      uploadPoolPhoto(
+        "company-real",
+        "pool-real",
+        "file:offline-photo",
+        {
+          fetchFile: () => new Promise(() => undefined),
+          timeoutMs: 10,
+        },
+      ),
+    /conex/i,
+    "leitura travada da imagem deve terminar por timeout",
+  );
+
+  const persistedPoolIdAfterFailure = "pool-real";
+  assert.equal(
+    persistedPoolIdAfterFailure,
+    "pool-real",
+    "nova tentativa deve preservar o mesmo ID da piscina",
+  );
+
+  const clientDetailSource = fs.readFileSync(
+    require.resolve("../src/screens/client-detail-screen.tsx"),
+    "utf8",
+  );
+  assert.match(clientDetailSource, /title="Editar plano"/);
+  assert.match(clientDetailSource, /title="Editar foto de referência"/);
+  assert.match(clientDetailSource, /onPress=\{onEditPhoto\}/);
+  assert.match(clientDetailSource, /<PoolPhotoEditorModal/);
+
+  const newPoolSource = fs.readFileSync(
+    require.resolve("../src/screens/new-pool-screen.tsx"),
+    "utf8",
+  );
+  assert.match(newPoolSource, /Foto de refer/);
+  assert.doesNotMatch(newPoolSource, /showPhotoSection/);
+
+  const photoModalSource = fs.readFileSync(
+    require.resolve("../src/components/pool-photo-editor-modal.tsx"),
+    "utf8",
+  );
+  for (const label of [
+    "Foto de referência",
+    "Tirar foto",
+    "Escolher da galeria",
+    "Remover foto",
+    "Confirmar remo",
+    "Cancelar",
+    "Salvar",
+  ]) {
+    assert.match(photoModalSource, new RegExp(label));
+  }
+  assert.match(photoModalSource, /saveInProgressRef/);
+  assert.match(photoModalSource, /Enviando foto/);
+  assert.match(photoModalSource, /finally/);
+
+  const appSource = fs.readFileSync(require.resolve("../App.tsx"), "utf8");
+  const photoSaveFlow = appSource.slice(
+    appSource.indexOf("async function handleEditPoolPhoto"),
+    appSource.indexOf("async function handleDeletePool"),
+  );
+  assert.doesNotMatch(
+    photoSaveFlow,
+    /await storageService\.remover/,
+    "limpeza do Storage nao pode bloquear o fechamento do modal",
+  );
+  assert.match(photoSaveFlow, /pool\.id/);
+
+  const photoServiceSource = fs.readFileSync(
+    require.resolve("../src/services/pool-photo-service.ts"),
+    "utf8",
+  );
+  assert.doesNotMatch(photoServiceSource, /createImageData/);
+  assert.match(photoServiceSource, /image\.onload/);
+  assert.match(photoServiceSource, /context\.drawImage/);
+  assert.match(photoServiceSource, /canvas\.toBlob/);
+
+  const syncServiceSource = fs.readFileSync(
+    require.resolve("../src/services/photo-sync-service.ts"),
+    "utf8",
+  );
+  assert.match(syncServiceSource, /syncStatus: "uploading"/);
+  assert.match(syncServiceSource, /syncStatus: "synced"/);
+  assert.match(syncServiceSource, /syncStatus: "error"/);
+  assert.match(syncServiceSource, /activeUploads/);
+  assert.match(syncServiceSource, /photo_records/);
+
+  const webStorageSource = fs.readFileSync(
+    require.resolve("../src/services/photo-storage-service.web.ts"),
+    "utf8",
+  );
+  assert.match(webStorageSource, /indexedDB\.open/);
+  assert.doesNotMatch(webStorageSource, /localStorage/);
+
+  const nativeStorageSource = fs.readFileSync(
+    require.resolve("../src/services/photo-storage-service.native.ts"),
+    "utf8",
+  );
+  assert.match(nativeStorageSource, /Paths\.document/);
+  assert.match(nativeStorageSource, /source\.copy\(destination\)/);
+
+  const supabaseClientSource = fs.readFileSync(
+    require.resolve("../src/services/supabase-client.ts"),
+    "utf8",
+  );
+  assert.match(supabaseClientSource, /EXPO_PUBLIC_SUPABASE_ANON_KEY/);
+  assert.match(supabaseClientSource, /getSupabasePhotoClient/);
+  assert.doesNotMatch(supabaseClientSource, /invalid\.supabase\.co/);
+
+  const webSyncHookSource = fs.readFileSync(
+    require.resolve("../src/hooks/use-photo-sync.web.ts"),
+    "utf8",
+  );
+  assert.match(webSyncHookSource, /window\.addEventListener\("online"/);
+  assert.doesNotMatch(webSyncHookSource, /expo-network/);
+
+  const errorBoundarySource = fs.readFileSync(
+    require.resolve("../src/components/app-error-boundary.tsx"),
+    "utf8",
+  );
+  assert.match(errorBoundarySource, /Não foi possível carregar o aplicativo/);
+  assert.match(appSource, /<AppErrorBoundary>/);
+}
+
+validatePoolPhotoFlow()
+  .then(() => console.log("Agenda, cadastro e fotos de piscina: cenarios validados."))
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });

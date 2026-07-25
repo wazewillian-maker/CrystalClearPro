@@ -6,12 +6,11 @@ const requiredFirebaseEnv = [
   "EXPO_PUBLIC_FIREBASE_API_KEY",
   "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN",
   "EXPO_PUBLIC_FIREBASE_PROJECT_ID",
-  "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET",
   "EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID",
   "EXPO_PUBLIC_FIREBASE_APP_ID",
 ] as const;
 
-const firebaseEnvValues: Record<(typeof requiredFirebaseEnv)[number], string | undefined> = {
+const firebaseEnvValues = {
   EXPO_PUBLIC_FIREBASE_API_KEY: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
   EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
   EXPO_PUBLIC_FIREBASE_PROJECT_ID: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
@@ -24,7 +23,7 @@ export const firebaseConfig: FirebaseOptions = {
   apiKey: firebaseEnvValues.EXPO_PUBLIC_FIREBASE_API_KEY ?? "",
   authDomain: firebaseEnvValues.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "",
   projectId: firebaseEnvValues.EXPO_PUBLIC_FIREBASE_PROJECT_ID ?? "",
-  storageBucket: firebaseEnvValues.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET ?? "",
+  storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
   messagingSenderId: firebaseEnvValues.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID ?? "",
   appId: firebaseEnvValues.EXPO_PUBLIC_FIREBASE_APP_ID ?? "",
   measurementId: process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID,

@@ -44,6 +44,7 @@ export type PiscinaFormData = {
   observacoes: string;
   fotoReferenciaUrl?: string;
   fotoReferenciaPath?: string;
+  removerFotoReferencia?: boolean;
   planoAtendimento: PlanoAtendimento;
   valorMensal: number;
   diaVencimento: number;

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Alert } from "react-native";
+import { Alert, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { AppErrorBoundary } from "./src/components/app-error-boundary";
 import { AdministracaoScreen } from "./src/screens/AdministracaoScreen";
 import { AgendaScreen } from "./src/screens/AgendaScreen";
 import { AtendimentoScreen } from "./src/screens/AtendimentoScreen";
@@ -16,11 +17,12 @@ import { HistoricoScreen } from "./src/screens/HistoricoScreen";
 import { HomeScreen } from "./src/screens/home-screen";
 import { LoginScreen, type TestUserRole } from "./src/screens/login-screen";
 import { NewClientScreen } from "./src/screens/new-client-screen";
-import { NewPoolScreen } from "./src/screens/new-pool-screen";
+import { NewPoolScreen, type PoolSaveResult } from "./src/screens/new-pool-screen";
 import { PrimeiroAcessoScreen } from "./src/screens/PrimeiroAcessoScreen";
 import { ProdutosScreen } from "./src/screens/produtos-screen";
 import { SplashScreen } from "./src/screens/splash-screen";
 import { AuthProvider, useAuthContext } from "./src/contexts/auth-context";
+import { usePhotoSync } from "./src/hooks/use-photo-sync";
 import { clientesRepository } from "./src/repositories/clientes-repository";
 import { funcionariosRepository } from "./src/repositories/funcionarios-repository";
 import { piscinasRepository } from "./src/repositories/piscinas-repository";
@@ -30,7 +32,9 @@ import { firstAccessService } from "./src/services/first-access-service";
 import { agendaService } from "./src/services/agenda-service";
 import { atendimentoService } from "./src/services/atendimento-service";
 import { getScheduledAgendaItems } from "./src/services/scheduled-visits-service";
-import { storageService } from "./src/services/storage-service";
+import { getPoolPhotoUploadError } from "./src/services/pool-photo-service";
+import { photoStorageService } from "./src/services/photo-storage-service";
+import { photoSyncService } from "./src/services/photo-sync-service";
 import colors from "./src/theme/colors";
 import type { AgendaItem, AgendaStatus } from "./src/types/agenda";
 import type { AttendanceRecord } from "./src/types/attendance";
@@ -54,9 +58,6 @@ import {
 } from "./src/types/product-request";
 
 const POOL_SAVE_OPERATION_TIMEOUT_MS = 15000;
-const POOL_REFERENCE_PHOTO_UPLOAD_WARNING =
-  "Piscina salva sem foto. A foto será enviada em uma próxima atualização.";
-
 type PoolReferencePhotoUploadResult = {
   fotoReferenciaPath?: string;
   fotoReferenciaUrl?: string;
@@ -85,11 +86,13 @@ type AppScreen =
 
 export default function App() {
   return (
-    <SafeAreaProvider>
-      <AuthProvider>
-        <AppContent />
-      </AuthProvider>
-    </SafeAreaProvider>
+    <AppErrorBoundary>
+      <SafeAreaProvider>
+        <AuthProvider>
+          <AppContent />
+        </AuthProvider>
+      </SafeAreaProvider>
+    </AppErrorBoundary>
   );
 }
 
@@ -102,6 +105,11 @@ function AppContent() {
     resetarSenha,
     usuario: authenticatedUserProfile,
   } = useAuthContext();
+  const {
+    configured: photoSyncConfigured,
+    pendingCount: pendingPhotoCount,
+    syncing: photosSyncing,
+  } = usePhotoSync(!authLoading && Boolean(authenticatedUserProfile));
   const [currentScreen, setCurrentScreen] = useState<AppScreen>("splash");
   const [activeRole, setActiveRole] = useState<TestUserRole>("owner");
   const [firstAccessMessage, setFirstAccessMessage] = useState("");
@@ -522,9 +530,9 @@ function AppContent() {
           `${repairedPoolIds.length} piscina(s) antiga(s) tiveram a agenda recuperada de campos compativeis.`,
         );
       }
-      const activePools = firestorePools
-        .filter((pool) => pool.status !== "inativa")
-        .map(sanitizePoolReferencePhoto);
+      const activePools = await hydratePoolReferencePhotos(
+        firestorePools.filter((pool) => pool.status !== "inativa"),
+      );
 
       setClients(
         firestoreClients
@@ -560,9 +568,9 @@ function AppContent() {
         return;
       }
 
-      const activePools = firestorePools
-        .filter((pool) => pool.status !== "inativa")
-        .map(sanitizePoolReferencePhoto);
+      const activePools = await hydratePoolReferencePhotos(
+        firestorePools.filter((pool) => pool.status !== "inativa"),
+      );
       setClients([
         mapFirestoreClientToAppClient(
           firestoreClient,
@@ -803,7 +811,10 @@ function AppContent() {
         const photoFields = getUploadedPhotoFields(uploadedPhoto);
 
         if (photoFields) {
-          await piscinasRepository.update(piscinaId, photoFields);
+          await piscinasRepository.update(piscinaId, {
+            fotoReferenciaPath: photoFields.fotoReferenciaPath,
+            fotoReferenciaUrl: "",
+          });
         }
 
         const newClient: Client = {
@@ -877,10 +888,13 @@ function AppContent() {
     setCurrentScreen("clients");
   }
 
-  async function handleSavePool(poolData: PiscinaFormData) {
+  async function handleSavePool(
+    poolData: PiscinaFormData,
+    persistedPoolId?: string,
+  ): Promise<PoolSaveResult> {
     if (!canAccessClients) {
       blockRestrictedEmployeeAccess();
-      return;
+      throw new Error("Acesso não permitido.");
     }
 
     const linkedClient = clients.find((client) => client.id === poolData.clienteId);
@@ -901,32 +915,39 @@ function AppContent() {
           throw new Error("Selecione um cliente real ativo da sua empresa antes de salvar a piscina.");
         }
 
-        if (selectedPoolId) {
+        const poolIdToUpdate = persistedPoolId ?? selectedPoolId;
+
+        if (poolIdToUpdate) {
+          const poolBeingEdited = pools.find((pool) => pool.id === poolIdToUpdate) ?? selectedPool;
           const uploadedPhoto = await uploadPoolReferencePhotoIfNeeded(
             authenticatedUserProfile.empresaId,
             poolData.clienteId,
-            selectedPoolId,
+            poolIdToUpdate,
             poolData.fotoReferenciaUrl,
           );
           const photoFields = getUploadedPhotoFields(uploadedPhoto);
           const existingPhotoUrl =
-            getPersistedPhotoUri(selectedPool?.fotoReferenciaUrl) ??
+            getPersistedPhotoUri(poolBeingEdited?.fotoReferenciaUrl) ??
             getPersistedPhotoUri(poolData.fotoReferenciaUrl);
           const nextPoolData = {
             ...poolData,
             ...photoFields,
-            fotoReferenciaPath: photoFields?.fotoReferenciaPath ?? selectedPool?.fotoReferenciaPath,
-            fotoReferenciaUrl: photoFields?.fotoReferenciaUrl ?? existingPhotoUrl ?? "",
+            fotoReferenciaPath: poolData.removerFotoReferencia
+              ? ""
+              : photoFields?.fotoReferenciaPath ?? poolBeingEdited?.fotoReferenciaPath,
+            fotoReferenciaUrl: poolData.removerFotoReferencia
+              ? ""
+              : photoFields?.fotoReferenciaUrl ?? existingPhotoUrl ?? "",
           };
 
           await withOperationTimeout(
-            piscinasRepository.update(selectedPoolId, {
+            piscinasRepository.update(poolIdToUpdate, {
               ativo: true,
               clienteId: nextPoolData.clienteId,
               diaVencimento: nextPoolData.diaVencimento,
               empresaId: authenticatedUserProfile.empresaId,
               fotoReferenciaPath: nextPoolData.fotoReferenciaPath,
-              fotoReferenciaUrl: nextPoolData.fotoReferenciaUrl,
+              fotoReferenciaUrl: "",
               litros: nextPoolData.litros,
               nome: nextPoolData.nome,
               observacoes: nextPoolData.observacoes,
@@ -942,11 +963,15 @@ function AppContent() {
             "Tempo esgotado ao atualizar a piscina no Firestore.",
           );
 
+          if (poolData.removerFotoReferencia && poolBeingEdited?.fotoReferenciaPath) {
+            await photoStorageService.deletePoolReferencePhoto(poolIdToUpdate);
+          }
+
           await refreshFutureSmartAgendaForPool(authenticatedUserProfile.empresaId, {
-            ...selectedPool,
+            ...poolBeingEdited,
             ...nextPoolData,
             empresaId: authenticatedUserProfile.empresaId,
-            id: selectedPoolId,
+            id: poolIdToUpdate,
             status: "ativa",
           }).catch((error: unknown) => {
             setAgendaError(getFirestoreFriendlyError(error, "Piscina salva, mas nao foi possivel atualizar as visitas futuras."));
@@ -954,7 +979,7 @@ function AppContent() {
 
           setPools((currentPools) =>
             currentPools.map((pool) =>
-              pool.id === selectedPoolId
+              pool.id === poolIdToUpdate
                 ? {
                     ...pool,
                     ...nextPoolData,
@@ -964,11 +989,19 @@ function AppContent() {
                 : pool,
             ),
           );
+          if (uploadedPhoto.warningMessage) {
+            setSelectedPoolId(poolIdToUpdate);
+            return {
+              photoUploadPending: true,
+              piscinaId: poolIdToUpdate,
+              warningMessage: uploadedPhoto.warningMessage,
+            };
+          }
+
           setSelectedPoolId(null);
           setSelectedClientId(poolData.clienteId);
-          showPoolPhotoUploadWarning(uploadedPhoto.warningMessage);
           setCurrentScreen("client-detail");
-          return;
+          return { piscinaId: poolIdToUpdate };
         }
 
         const initialPhotoUrl = getPersistedPhotoUri(poolData.fotoReferenciaUrl);
@@ -1010,7 +1043,10 @@ function AppContent() {
 
         if (photoFields) {
           await withOperationTimeout(
-            piscinasRepository.update(piscinaId, photoFields),
+            piscinasRepository.update(piscinaId, {
+              fotoReferenciaPath: photoFields.fotoReferenciaPath,
+              fotoReferenciaUrl: "",
+            }),
             "Tempo esgotado ao atualizar a foto da piscina no Firestore.",
           );
         }
@@ -1034,9 +1070,17 @@ function AppContent() {
 
         setPools((currentPools) => [savedPool, ...currentPools]);
         setSelectedClientId(poolData.clienteId);
-        showPoolPhotoUploadWarning(uploadedPhoto.warningMessage);
+        if (uploadedPhoto.warningMessage) {
+          setSelectedPoolId(piscinaId);
+          return {
+            photoUploadPending: true,
+            piscinaId,
+            warningMessage: uploadedPhoto.warningMessage,
+          };
+        }
+
         setCurrentScreen("client-detail");
-        return;
+        return { piscinaId };
       } catch (error) {
         throw new Error(getFirestoreFriendlyError(error, "Nao foi possivel salvar a piscina no Firestore."));
       }
@@ -1058,36 +1102,50 @@ function AppContent() {
       setSelectedPoolId(null);
       setSelectedClientId(poolData.clienteId);
       setCurrentScreen("client-detail");
-      return;
+      return { piscinaId: selectedPoolId };
     }
 
+    const testPoolId = persistedPoolId ?? String(Date.now());
     setPools((currentPools) => [
       {
         ...poolData,
         ativo: true,
         empresaId: "test-mode",
-        id: String(Date.now()),
+        id: testPoolId,
         status: "ativa",
       },
       ...currentPools,
     ]);
     setSelectedClientId(poolData.clienteId);
     setCurrentScreen("client-detail");
+    return { piscinaId: testPoolId };
   }
 
   async function uploadPoolReferencePhotoIfNeeded(
-    _empresaId: string,
-    _clienteId: string,
-    _piscinaId: string,
+    empresaId: string,
+    clienteId: string,
+    piscinaId: string,
     fotoReferenciaUrl?: string,
   ): Promise<PoolReferencePhotoUploadResult> {
     if (!fotoReferenciaUrl || !isTemporaryPhotoUri(fotoReferenciaUrl)) {
       return {};
     }
 
-    return {
-      warningMessage: POOL_REFERENCE_PHOTO_UPLOAD_WARNING,
-    };
+    try {
+      const stored = await photoStorageService.replacePoolReferencePhoto(piscinaId, fotoReferenciaUrl, {
+        clientId: clienteId,
+        companyId: empresaId,
+        tipo: "referencia",
+      });
+      void photoSyncService.syncPending();
+      return {
+        fotoReferenciaPath: `local-photo:${stored.id}`,
+        fotoReferenciaUrl: stored.uri,
+      };
+    } catch (error) {
+      console.warn("Falha ao salvar a foto da piscina localmente.", error);
+      return { warningMessage: getPoolPhotoUploadError(error) };
+    }
   }
 
   function getUploadedPhotoFields(uploadedPhoto: PoolReferencePhotoUploadResult) {
@@ -1186,6 +1244,73 @@ function AppContent() {
     setCurrentScreen("new-pool");
   }
 
+  async function handleEditPoolPhoto(poolId: string, photoUri: string | null) {
+    if (!canAccessClients) {
+      blockRestrictedEmployeeAccess();
+      throw new Error("Acesso não permitido.");
+    }
+
+    const pool = pools.find((currentPool) => currentPool.id === poolId);
+
+    if (!pool) {
+      throw new Error("Piscina não encontrada.");
+    }
+
+    if (photoUri === (pool.fotoReferenciaUrl ?? "")) {
+      return;
+    }
+
+    if (!isTestMode && (authenticatedUserProfile?.perfil === "dono" || authenticatedUserProfile?.perfil === "socio")) {
+      let nextPhotoUrl = pool.fotoReferenciaUrl ?? "";
+      let nextPhotoPath = pool.fotoReferenciaPath ?? "";
+
+      try {
+        if (photoUri) {
+          const storedPhoto = await photoStorageService.replacePoolReferencePhoto(pool.id, photoUri, {
+            clientId: pool.clienteId,
+            companyId: pool.empresaId,
+            tipo: "referencia",
+          });
+          void photoSyncService.syncPending();
+          nextPhotoUrl = storedPhoto.uri;
+          nextPhotoPath = `local-photo:${storedPhoto.id}`;
+        } else {
+          await photoStorageService.deletePoolReferencePhoto(pool.id);
+          nextPhotoUrl = "";
+          nextPhotoPath = "";
+        }
+
+      } catch (error) {
+        throw new Error(getPoolPhotoUploadError(error));
+      }
+
+      setPools((currentPools) =>
+        currentPools.map((currentPool) =>
+          currentPool.id === pool.id
+            ? {
+                ...currentPool,
+                fotoReferenciaPath: nextPhotoPath,
+                fotoReferenciaUrl: nextPhotoUrl,
+              }
+            : currentPool,
+        ),
+      );
+      return;
+    }
+
+    setPools((currentPools) =>
+      currentPools.map((currentPool) =>
+        currentPool.id === pool.id
+          ? {
+              ...currentPool,
+              fotoReferenciaPath: photoUri ? currentPool.fotoReferenciaPath : "",
+              fotoReferenciaUrl: photoUri ?? "",
+            }
+          : currentPool,
+      ),
+    );
+  }
+
   async function handleDeletePool(poolId: string) {
     if (!canAccessClients) {
       blockRestrictedEmployeeAccess();
@@ -1203,11 +1328,9 @@ function AppContent() {
         await agendaService.removeAllFutureOpenVisitsForPool(authenticatedUserProfile.empresaId, poolId);
         await piscinasRepository.delete(poolId);
 
-        if (pool.fotoReferenciaPath) {
-          await storageService.remover(pool.fotoReferenciaPath).catch((error: unknown) => {
-            console.warn("Nao foi possivel excluir a foto de referencia da piscina.", error);
-          });
-        }
+        await photoStorageService.deletePoolReferencePhoto(poolId).catch((error: unknown) => {
+          console.warn("Nao foi possivel excluir a foto de referencia local da piscina.", error);
+        });
       } catch (error) {
         throw new Error(getFirestoreFriendlyError(error, "Nao foi possivel excluir a piscina no Firestore."));
       }
@@ -1337,11 +1460,9 @@ function AppContent() {
           await agendaService.removeAllFutureOpenVisitsForPool(authenticatedUserProfile.empresaId, pool.id);
           await piscinasRepository.delete(pool.id);
 
-          if (pool.fotoReferenciaPath) {
-            await storageService.remover(pool.fotoReferenciaPath).catch((error: unknown) => {
-              console.warn("Nao foi possivel excluir a foto de referencia da piscina.", error);
-            });
-          }
+          await photoStorageService.deletePoolReferencePhoto(pool.id).catch((error: unknown) => {
+            console.warn("Nao foi possivel excluir a foto de referencia local da piscina.", error);
+          });
         }
 
         const linkedUsers = companyUsers.filter((user) => user.clienteId === selectedClientId);
@@ -1435,6 +1556,25 @@ function AppContent() {
           throw new Error("Visita sem cliente ou piscina vinculada.");
         }
 
+        const serviceId = attendanceWithEmployee.id;
+        const [storedBeforePhoto, storedAfterPhoto] = await Promise.all([
+          photoStorageService.savePhoto(attendanceWithEmployee.beforePhotoUri, {
+            clientId: clienteId,
+            companyId: authenticatedUserProfile.empresaId,
+            poolId: piscinaId,
+            serviceId,
+            tipo: "antes",
+          }),
+          photoStorageService.savePhoto(attendanceWithEmployee.afterPhotoUri, {
+            clientId: clienteId,
+            companyId: authenticatedUserProfile.empresaId,
+            poolId: piscinaId,
+            serviceId,
+            tipo: "depois",
+          }),
+        ]);
+        void photoSyncService.syncPending();
+
         const atendimentoId = await atendimentoService.criarAtendimento({
           atendidoPor: attendanceWithEmployee.employeeName ?? activeEmployee?.name ?? "Sem responsavel",
           checklist: mapAttendanceChecklist(attendanceWithEmployee.completedItems),
@@ -1442,10 +1582,10 @@ function AppContent() {
           cloro: attendanceWithEmployee.chlorine,
           data: attendanceWithEmployee.attendanceDate,
           empresaId: authenticatedUserProfile.empresaId,
-          fotoAntesPlaceholder: attendanceWithEmployee.beforePhotoUri,
-          fotoDepoisPlaceholder: attendanceWithEmployee.afterPhotoUri,
-          fotoAntesUrl: attendanceWithEmployee.beforePhotoUri,
-          fotoDepoisUrl: attendanceWithEmployee.afterPhotoUri,
+          fotoAntesPlaceholder: `local-photo:${storedBeforePhoto.id}`,
+          fotoDepoisPlaceholder: `local-photo:${storedAfterPhoto.id}`,
+          fotoAntesUrl: "",
+          fotoDepoisUrl: "",
           funcionarioId: attendanceWithEmployee.employeeId ?? activeEmployee?.id,
           observacoes: attendanceWithEmployee.observations,
           parametrosAgua: {
@@ -1974,6 +2114,31 @@ function AppContent() {
 
   return (
     <>
+      {pendingPhotoCount > 0 || photosSyncing ? (
+        <View
+          style={{
+            backgroundColor: photosSyncing
+              ? colors.primary
+              : photoSyncConfigured
+                ? colors.warning
+                : colors.card,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            position: "absolute",
+            right: 12,
+            top: 12,
+            zIndex: 1000,
+          }}
+        >
+          <Text style={{ color: colors.white, fontWeight: "800" }}>
+            {photosSyncing
+              ? `Sincronizando fotos (${pendingPhotoCount})`
+              : !photoSyncConfigured
+                ? `Fotos salvas no dispositivo · configure o Supabase para sincronizar (${pendingPhotoCount})`
+                : `${pendingPhotoCount} foto(s) aguardando sincronização`}
+          </Text>
+        </View>
+      ) : null}
       {currentScreen === "splash" ? (
         <SplashScreen
           onFinish={() => {
@@ -2094,6 +2259,7 @@ function AppContent() {
           onDelete={handleDeleteClient}
           onDeletePool={handleDeletePool}
           onEdit={() => setCurrentScreen("edit-client")}
+          onEditPoolPhoto={handleEditPoolPhoto}
           onEditPool={handleOpenEditPool}
           pools={selectedClientPools}
         />
@@ -3037,10 +3203,48 @@ function getPersistedPhotoUri(uri?: string | null) {
   return trimmedUri;
 }
 
+async function hydratePoolReferencePhotos(pools: Piscina[]): Promise<Piscina[]> {
+  return Promise.all(
+    pools.map(async (pool) => {
+      try {
+        const storedPhoto = await photoStorageService.getPoolReferencePhoto(pool.id);
+        if (storedPhoto && (!storedPhoto.companyId || !storedPhoto.clientId)) {
+          await photoStorageService.updatePhotoRecord(storedPhoto.id, {
+            clientId: pool.clienteId,
+            companyId: pool.empresaId,
+          });
+        }
+        if (!storedPhoto) {
+          const remotePhoto = await photoSyncService.getRemotePoolReferencePhoto(pool.id, pool.empresaId);
+          if (remotePhoto) {
+            return {
+              ...pool,
+              fotoReferenciaPath: remotePhoto.remotePath,
+              fotoReferenciaUrl: remotePhoto.uri,
+            };
+          }
+        }
+        return {
+          ...pool,
+          fotoReferenciaPath: storedPhoto ? `local-photo:${storedPhoto.id}` : "",
+          fotoReferenciaUrl: storedPhoto?.uri ?? "",
+        };
+      } catch (error) {
+        console.warn("Nao foi possivel carregar a foto local da piscina.", error);
+        return {
+          ...pool,
+          fotoReferenciaPath: "",
+          fotoReferenciaUrl: "",
+        };
+      }
+    }),
+  );
+}
+
 function sanitizePoolReferencePhoto(pool: Piscina): Piscina {
   return {
     ...pool,
-    fotoReferenciaUrl: getPersistedPhotoUri(pool.fotoReferenciaUrl),
+    fotoReferenciaUrl: "",
   };
 }
 

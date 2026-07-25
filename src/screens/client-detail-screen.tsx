@@ -3,6 +3,8 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 
 import { AppCard } from "../components/app-card";
+import { PoolPhotoEditorModal } from "../components/pool-photo-editor-modal";
+import { PoolPhotoSyncStatus } from "../components/pool-photo-sync-status";
 import { PoolReferencePhoto } from "../components/pool-reference-photo";
 import { PrimaryButton } from "../components/primary-button";
 import { ScreenHeader } from "../components/screen-header";
@@ -25,6 +27,7 @@ type ClientDetailScreenProps = {
   onDelete: () => void;
   onDeletePool: (poolId: string) => Promise<void> | void;
   onEdit: () => void;
+  onEditPoolPhoto: (poolId: string, photoUri: string | null) => Promise<void>;
   onEditPool: (poolId: string) => void;
   agendaItems?: AgendaItem[];
   attendances?: AttendanceRecord[];
@@ -40,6 +43,7 @@ export function ClientDetailScreen({
   onDelete,
   onDeletePool,
   onEdit,
+  onEditPoolPhoto,
   onEditPool,
   agendaItems = [],
   attendances = [],
@@ -49,6 +53,9 @@ export function ClientDetailScreen({
 }: ClientDetailScreenProps) {
   const [confirmDeletePoolId, setConfirmDeletePoolId] = useState<string | null>(null);
   const [poolActionError, setPoolActionError] = useState("");
+  const [poolActionSuccess, setPoolActionSuccess] = useState("");
+  const [photoEditorPoolId, setPhotoEditorPoolId] = useState<string | null>(null);
+  const photoEditorPool = pools.find((pool) => pool.id === photoEditorPoolId);
   const selectedWeekDays = client.weekDays.map((day) => weekDayLabels[day]).join(", ");
   const monthlyValue =
     typeof client.valorMensal === "number" && Number.isFinite(client.valorMensal)
@@ -102,11 +109,6 @@ export function ClientDetailScreen({
               title="Excluir cliente"
               variant="danger"
             />
-            <PrimaryButton
-              onPress={onEdit}
-              style={styles.photoButton}
-              title="Atualizar Foto de Referencia"
-            />
           </View>
         </View>
 
@@ -149,6 +151,11 @@ export function ClientDetailScreen({
               }}
               onDelete={() => setConfirmDeletePoolId(pool.id)}
               onEdit={() => onEditPool(pool.id)}
+              onEditPhoto={() => {
+                setPoolActionError("");
+                setPoolActionSuccess("");
+                setPhotoEditorPoolId(pool.id);
+              }}
               pool={pool}
             />
           ))
@@ -171,6 +178,11 @@ export function ClientDetailScreen({
         {poolActionError ? (
           <Text selectable style={styles.error}>
             {poolActionError}
+          </Text>
+        ) : null}
+        {poolActionSuccess ? (
+          <Text selectable style={styles.success}>
+            {poolActionSuccess}
           </Text>
         ) : null}
 
@@ -196,6 +208,21 @@ export function ClientDetailScreen({
           <DetailRow label="Dia de vencimento" value={dueDay} />
         </AppCard>
       </ScrollView>
+      <PoolPhotoEditorModal
+        currentPhotoUri={photoEditorPool?.fotoReferenciaUrl}
+        onCancel={() => setPhotoEditorPoolId(null)}
+        onSave={async (photoUri) => {
+          if (!photoEditorPool) {
+            return;
+          }
+
+          await onEditPoolPhoto(photoEditorPool.id, photoUri);
+          setPoolActionSuccess("Foto atualizada com sucesso.");
+          setPhotoEditorPoolId(null);
+        }}
+        poolName={photoEditorPool?.nome ?? "Piscina"}
+        visible={Boolean(photoEditorPool)}
+      />
     </View>
   );
 }
@@ -265,6 +292,7 @@ function PoolDetailCard({
   onConfirmDelete,
   onDelete,
   onEdit,
+  onEditPhoto,
   pool,
 }: {
   clientName: string;
@@ -274,11 +302,13 @@ function PoolDetailCard({
   onConfirmDelete: () => void;
   onDelete: () => void;
   onEdit: () => void;
+  onEditPhoto: () => void;
   pool: Piscina;
 }) {
   return (
     <AppCard style={styles.poolCard}>
       <PoolReferencePhoto size="banner" uri={pool.fotoReferenciaUrl} />
+      <PoolPhotoSyncStatus piscinaId={pool.id} />
       {isPoolScheduleIncomplete(pool) ? (
         <Text selectable style={styles.incompleteScheduleWarning}>
           Agenda incompleta: configure a frequência e os dias de atendimento.
@@ -323,7 +353,13 @@ function PoolDetailCard({
         )}
       </View>
       <View style={styles.poolActions}>
-        <PrimaryButton onPress={onEdit} style={styles.poolActionButton} title="Editar" variant="secondary" />
+        <PrimaryButton onPress={onEdit} style={styles.poolActionButton} title="Editar plano" variant="secondary" />
+        <PrimaryButton
+          onPress={onEditPhoto}
+          style={styles.poolPhotoActionButton}
+          title="Editar foto de referência"
+          variant="secondary"
+        />
         <PrimaryButton onPress={onDelete} style={styles.poolActionButton} title="Excluir" variant="danger" />
       </View>
       {confirmDelete ? (
@@ -520,12 +556,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     width: 154,
   },
-  photoButton: {
-    alignSelf: "flex-start",
-    height: 44,
-    paddingHorizontal: 18,
-    width: 248,
-  },
   poolCard: {
     gap: 14,
   },
@@ -553,6 +583,12 @@ const styles = StyleSheet.create({
     height: 44,
     paddingHorizontal: 18,
     width: 132,
+  },
+  poolPhotoActionButton: {
+    alignSelf: "flex-start",
+    height: 44,
+    paddingHorizontal: 18,
+    width: 230,
   },
   poolActions: {
     flexDirection: "row",
@@ -596,5 +632,15 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "800",
     lineHeight: 20,
+  },
+  success: {
+    backgroundColor: "rgba(34, 197, 94, 0.16)",
+    borderColor: "rgba(34, 197, 94, 0.48)",
+    borderRadius: 8,
+    borderWidth: 1,
+    color: colors.white,
+    fontSize: 14,
+    fontWeight: "800",
+    padding: 14,
   },
 });

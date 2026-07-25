@@ -47,21 +47,7 @@ function getSafeImageUri(uri?: string) {
 
   const trimmedUri = uri.trim();
 
-  if (!trimmedUri || isTemporaryLocalUri(trimmedUri)) {
-    return "";
-  }
-
   return trimmedUri;
-}
-
-function isTemporaryLocalUri(uri: string) {
-  return (
-    uri.startsWith("blob:") ||
-    uri.startsWith("file:") ||
-    uri.startsWith("data:") ||
-    uri.startsWith("content:") ||
-    uri.startsWith("asset:")
-  );
 }
 
 const styles = StyleSheet.create({
