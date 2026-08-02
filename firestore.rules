@@ -1,0 +1,290 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function currentUserExists() {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid));
+    }
+
+    function currentUser() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
+    function currentEmpresaId() {
+      return currentUser().empresaId;
+    }
+
+    function currentPerfil() {
+      return currentUser().perfil;
+    }
+
+    function currentFuncionarioId() {
+      return currentUser().get('funcionarioId', '');
+    }
+
+    function currentClienteId() {
+      return currentUser().get('clienteId', '');
+    }
+
+    function isActiveUser() {
+      return currentUserExists()
+        && currentUser().get('ativo', currentUser().get('status', '') == 'ativo') == true
+        && currentUser().get('status', 'ativo') == 'ativo';
+    }
+
+    function isOwner() {
+      return isActiveUser() && currentPerfil() == 'dono';
+    }
+
+    function isPartner() {
+      return isActiveUser() && currentPerfil() == 'socio';
+    }
+
+    function isManager() {
+      return isOwner() || isPartner();
+    }
+
+    function isEmployee() {
+      return isActiveUser() && currentPerfil() == 'funcionario';
+    }
+
+    function isClient() {
+      return isActiveUser() && currentPerfil() == 'cliente';
+    }
+
+    function belongsToCurrentEmpresa(data) {
+      return isActiveUser()
+        && data.get('empresaId', '') == currentEmpresaId();
+    }
+
+    function sameEmpresaOnUpdate() {
+      return request.resource.data.get('empresaId', '') == resource.data.get('empresaId', '');
+    }
+
+    function isSelf(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function validPoolClientLink(data) {
+      return data.get('piscinaId', '') != ''
+        && data.get('clienteId', '') != ''
+        && exists(/databases/$(database)/documents/piscinas/$(data.piscinaId))
+        && get(/databases/$(database)/documents/piscinas/$(data.piscinaId)).data.empresaId == currentEmpresaId()
+        && get(/databases/$(database)/documents/piscinas/$(data.piscinaId)).data.clienteId == data.clienteId;
+    }
+
+    function employeeOwnsVisit(visitId) {
+      return visitId != ''
+        && exists(/databases/$(database)/documents/visitas/$(visitId))
+        && get(/databases/$(database)/documents/visitas/$(visitId)).data.empresaId == currentEmpresaId()
+        && get(/databases/$(database)/documents/visitas/$(visitId)).data.get('funcionarioId', '') == currentFuncionarioId();
+    }
+
+    match /usuarios/{userId} {
+      allow get: if isActiveUser()
+        && (isSelf(userId) || (isManager() && belongsToCurrentEmpresa(resource.data)));
+      allow list: if isManager() && belongsToCurrentEmpresa(resource.data);
+
+      // Criação de contas e do primeiro dono exige um backend privilegiado.
+      allow create: if false;
+
+      allow update: if isManager()
+        && belongsToCurrentEmpresa(resource.data)
+        && (resource.data.perfil != 'dono' || isOwner())
+        && sameEmpresaOnUpdate()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'ativo', 'status', 'nome', 'telefone', 'cargo', 'atualizadoEm'
+        ]);
+      allow delete: if false;
+    }
+
+    match /empresas/{empresaId} {
+      allow get: if isActiveUser() && empresaId == currentEmpresaId();
+      allow list: if false;
+      allow create: if false;
+      allow update: if isOwner()
+        && empresaId == currentEmpresaId()
+        && sameEmpresaOnUpdate();
+      allow delete: if false;
+    }
+
+    match /configuracoesEmpresa/{empresaId} {
+      allow read: if isActiveUser() && empresaId == currentEmpresaId();
+      allow create: if false;
+      allow update: if isManager()
+        && empresaId == currentEmpresaId()
+        && sameEmpresaOnUpdate();
+      allow delete: if false;
+    }
+
+    match /clientes/{clienteId} {
+      allow get: if belongsToCurrentEmpresa(resource.data)
+        && (isManager() || (isClient() && currentClienteId() == clienteId));
+      allow list: if isManager() && belongsToCurrentEmpresa(resource.data);
+      allow create: if isManager()
+        && belongsToCurrentEmpresa(request.resource.data)
+        && request.resource.data.keys().hasAll(['empresaId', 'nome', 'status']);
+      allow update: if isManager()
+        && belongsToCurrentEmpresa(resource.data)
+        && sameEmpresaOnUpdate();
+      allow delete: if false;
+    }
+
+    match /piscinas/{piscinaId} {
+      allow get: if belongsToCurrentEmpresa(resource.data)
+        && (isManager()
+          || (isEmployee() && resource.data.get('funcionarioId', '') == currentFuncionarioId())
+          || (isClient() && resource.data.clienteId == currentClienteId()));
+      allow list: if belongsToCurrentEmpresa(resource.data)
+        && (isManager()
+          || (isEmployee() && resource.data.get('funcionarioId', '') == currentFuncionarioId())
+          || (isClient() && resource.data.clienteId == currentClienteId()));
+      allow create: if isManager()
+        && belongsToCurrentEmpresa(request.resource.data)
+        && request.resource.data.keys().hasAll(['empresaId', 'clienteId', 'nome', 'status'])
+        && exists(/databases/$(database)/documents/clientes/$(request.resource.data.clienteId))
+        && get(/databases/$(database)/documents/clientes/$(request.resource.data.clienteId)).data.empresaId == currentEmpresaId();
+      allow update: if isManager()
+        && belongsToCurrentEmpresa(resource.data)
+        && sameEmpresaOnUpdate()
+        && request.resource.data.clienteId == resource.data.clienteId;
+      allow delete: if isOwner() && belongsToCurrentEmpresa(resource.data);
+    }
+
+    match /visitas/{visitaId} {
+      allow read: if belongsToCurrentEmpresa(resource.data)
+        && (isManager()
+          || (isEmployee() && resource.data.get('funcionarioId', '') == currentFuncionarioId())
+          || (isClient() && resource.data.clienteId == currentClienteId()));
+      allow create: if isManager()
+        && belongsToCurrentEmpresa(request.resource.data)
+        && request.resource.data.keys().hasAll(['empresaId', 'piscinaId', 'clienteId', 'data', 'status', 'origem'])
+        && validPoolClientLink(request.resource.data);
+      allow update: if isManager()
+        && belongsToCurrentEmpresa(resource.data)
+        && sameEmpresaOnUpdate()
+        && request.resource.data.clienteId == resource.data.clienteId
+        && request.resource.data.piscinaId == resource.data.piscinaId;
+      allow update: if isEmployee()
+        && belongsToCurrentEmpresa(resource.data)
+        && resource.data.get('funcionarioId', '') == currentFuncionarioId()
+        && sameEmpresaOnUpdate()
+        && request.resource.data.clienteId == resource.data.clienteId
+        && request.resource.data.piscinaId == resource.data.piscinaId
+        && request.resource.data.get('funcionarioId', '') == currentFuncionarioId()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'responsavelNome', 'funcionarioId', 'updatedAt', 'atualizadoEm'
+        ]);
+      allow delete: if isOwner() && belongsToCurrentEmpresa(resource.data);
+    }
+
+    match /atendimentos/{atendimentoId} {
+      allow read: if belongsToCurrentEmpresa(resource.data)
+        && (isManager()
+          || (isEmployee() && resource.data.get('funcionarioId', '') == currentFuncionarioId())
+          || (isClient() && resource.data.clienteId == currentClienteId()));
+      allow create: if isManager()
+        && belongsToCurrentEmpresa(request.resource.data)
+        && request.resource.data.keys().hasAll(['empresaId', 'piscinaId', 'clienteId', 'data', 'checklist'])
+        && validPoolClientLink(request.resource.data);
+      allow create: if isEmployee()
+        && belongsToCurrentEmpresa(request.resource.data)
+        && request.resource.data.keys().hasAll([
+          'empresaId', 'piscinaId', 'clienteId', 'funcionarioId', 'visitaId', 'data', 'checklist'
+        ])
+        && request.resource.data.funcionarioId == currentFuncionarioId()
+        && validPoolClientLink(request.resource.data)
+        && employeeOwnsVisit(request.resource.data.visitaId);
+      allow update, delete: if false;
+    }
+
+    match /produtosSolicitados/{solicitacaoId} {
+      allow read: if belongsToCurrentEmpresa(resource.data)
+        && (isManager()
+          || (isEmployee()
+            && resource.data.get('atendimentoId', '') != ''
+            && exists(/databases/$(database)/documents/atendimentos/$(resource.data.atendimentoId))
+            && get(/databases/$(database)/documents/atendimentos/$(resource.data.atendimentoId)).data.get('funcionarioId', '') == currentFuncionarioId()));
+      allow create: if isManager()
+        && belongsToCurrentEmpresa(request.resource.data);
+      allow create: if isEmployee()
+        && belongsToCurrentEmpresa(request.resource.data)
+        && request.resource.data.get('status', '') == 'pendente_aprovacao'
+        && request.resource.data.get('atendimentoId', '') != ''
+        && exists(/databases/$(database)/documents/atendimentos/$(request.resource.data.atendimentoId))
+        && get(/databases/$(database)/documents/atendimentos/$(request.resource.data.atendimentoId)).data.get('funcionarioId', '') == currentFuncionarioId();
+      allow update: if isManager()
+        && belongsToCurrentEmpresa(resource.data)
+        && sameEmpresaOnUpdate();
+      allow delete: if isOwner() && belongsToCurrentEmpresa(resource.data);
+    }
+
+    match /financeiro/{financeiroId} {
+      allow read: if isManager() && belongsToCurrentEmpresa(resource.data);
+      allow create: if isManager()
+        && belongsToCurrentEmpresa(request.resource.data)
+        && request.resource.data.keys().hasAll(['empresaId', 'clienteId', 'mesReferencia', 'status']);
+      allow update: if isManager()
+        && belongsToCurrentEmpresa(resource.data)
+        && sameEmpresaOnUpdate()
+        && request.resource.data.clienteId == resource.data.clienteId;
+      allow delete: if isOwner() && belongsToCurrentEmpresa(resource.data);
+    }
+
+    match /funcionarios/{funcionarioId} {
+      allow read: if belongsToCurrentEmpresa(resource.data)
+        && (isManager()
+          || (isEmployee()
+            && (funcionarioId == currentFuncionarioId()
+              || resource.data.get('usuarioId', '') == request.auth.uid)));
+      allow create: if false;
+      allow update: if isManager()
+        && belongsToCurrentEmpresa(resource.data)
+        && sameEmpresaOnUpdate()
+        && request.resource.data.get('usuarioId', '') == resource.data.get('usuarioId', '');
+      allow delete: if false;
+    }
+
+    match /notificacoes/{notificacaoId} {
+      allow read: if belongsToCurrentEmpresa(resource.data)
+        && (isManager() || resource.data.get('usuarioId', '') == request.auth.uid);
+      allow create: if isManager()
+        && belongsToCurrentEmpresa(request.resource.data);
+      allow update: if belongsToCurrentEmpresa(resource.data)
+        && resource.data.get('usuarioId', '') == request.auth.uid
+        && sameEmpresaOnUpdate()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lida']);
+      allow delete: if false;
+    }
+
+    match /logs/{logId} {
+      allow read: if isManager() && belongsToCurrentEmpresa(resource.data);
+      allow create: if isActiveUser()
+        && belongsToCurrentEmpresa(request.resource.data)
+        && request.resource.data.get('usuarioId', '') == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /dashboardCache/{cacheId} {
+      allow read: if isManager() && belongsToCurrentEmpresa(resource.data);
+      allow create: if isManager() && belongsToCurrentEmpresa(request.resource.data);
+      allow update: if isManager()
+        && belongsToCurrentEmpresa(resource.data)
+        && sameEmpresaOnUpdate();
+      allow delete: if false;
+    }
+
+    match /diagnostics/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
