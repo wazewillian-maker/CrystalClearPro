@@ -4,7 +4,7 @@ import { StatusBar } from "expo-status-bar";
 
 import { AppCard } from "../components/app-card";
 import { AppTextInput } from "../components/app-text-input";
-import { BrandFooter } from "../components/brand";
+import { BrandFooter, BrandLogo } from "../components/brand";
 import { PrimaryButton } from "../components/primary-button";
 import { ScreenHeader } from "../components/screen-header";
 import { firstAccessService } from "../services/first-access-service";
@@ -84,6 +84,7 @@ export function PrimeiroAcessoScreen({ onBack, onConfigured }: PrimeiroAcessoScr
     <View style={styles.root}>
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
+        <BrandLogo align="center" showText={false} size="large" />
         <ScreenHeader
           eyebrow="Primeiro acesso"
           onBack={onBack}

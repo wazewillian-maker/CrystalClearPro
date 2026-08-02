@@ -38,7 +38,6 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
       <Animated.View style={[styles.content, { opacity, transform: [{ scale }] }]}>
         <BrandLogo align="center" showText={false} size="large" />
         <View style={styles.textBlock}>
-          <Text style={styles.title}>Next Pool</Text>
           <Text style={styles.subtitle}>Gestao Inteligente para Piscinas</Text>
         </View>
       </Animated.View>

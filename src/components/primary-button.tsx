@@ -9,7 +9,7 @@ import {
   type ViewStyle,
 } from "react-native";
 
-import colors from "../theme/colors";
+import colors, { radii } from "../theme/colors";
 
 type PrimaryButtonProps = {
   title: string;
@@ -22,19 +22,49 @@ type PrimaryButtonProps = {
 };
 
 const variantColors = {
-  danger: colors.danger,
-  primary: colors.primary,
-  secondary: "rgba(10, 27, 46, 0.72)",
-  success: colors.success,
-  warning: colors.warning,
+  danger: "#1A1118",
+  primary: colors.card,
+  secondary: "transparent",
+  success: "#101B19",
+  warning: "#1B1810",
 };
 
 const variantBorders = {
-  danger: "rgba(255, 255, 255, 0.18)",
-  primary: "rgba(0, 212, 255, 0.42)",
-  secondary: "rgba(0, 212, 255, 0.32)",
-  success: "rgba(255, 255, 255, 0.18)",
-  warning: "rgba(255, 255, 255, 0.18)",
+  danger: "#7F1D1D",
+  primary: colors.primary,
+  secondary: colors.border,
+  success: "rgba(34, 197, 94, 0.58)",
+  warning: "rgba(245, 158, 11, 0.58)",
+};
+
+const variantPressedColors = {
+  danger: "#25151D",
+  primary: colors.cardElevated,
+  secondary: colors.backgroundSecondary,
+  success: "#14251F",
+  warning: "#262014",
+};
+
+const variantTextColors = {
+  danger: "#FCA5A5",
+  primary: colors.white,
+  secondary: "#CBD5E1",
+  success: "#BBF7D0",
+  warning: "#FDE68A",
+};
+
+const variantShadows = {
+  danger: "0 0 0 1px rgba(127, 29, 29, 0.28), 0 8px 22px rgba(127, 29, 29, 0.12)",
+  primary: "0 0 0 1px rgba(47, 129, 247, 0.3), 0 8px 24px rgba(47, 129, 247, 0.16)",
+  secondary: "0 6px 16px rgba(0, 0, 0, 0.18)",
+  success: "0 0 0 1px rgba(34, 197, 94, 0.18), 0 8px 22px rgba(34, 197, 94, 0.1)",
+  warning: "0 0 0 1px rgba(245, 158, 11, 0.18), 0 8px 22px rgba(245, 158, 11, 0.1)",
+};
+
+const variantHoveredShadows = {
+  ...variantShadows,
+  primary: "0 0 0 1px rgba(47, 129, 247, 0.38), 0 10px 26px rgba(47, 129, 247, 0.2)",
+  secondary: "0 0 0 1px rgba(47, 129, 247, 0.18), 0 8px 20px rgba(0, 0, 0, 0.2)",
 };
 
 export function PrimaryButton({
@@ -43,9 +73,10 @@ export function PrimaryButton({
   disabled = false,
   loading = false,
   variant = "primary",
-  icon,
   style,
 }: PrimaryButtonProps) {
+  const foregroundColor = variantTextColors[variant];
+
   return (
     <Pressable
       accessibilityLabel={title}
@@ -60,23 +91,25 @@ export function PrimaryButton({
           {
             backgroundColor: variantColors[variant],
             borderColor: variantBorders[variant],
+            boxShadow: variantShadows[variant],
           },
           variant === "secondary" && styles.secondaryButton,
-          hovered && styles.hovered,
-          state.pressed && styles.pressed,
+          hovered && [
+            styles.hovered,
+            { boxShadow: variantHoveredShadows[variant] },
+            variant === "secondary" && styles.secondaryHovered,
+          ],
+          state.pressed && [styles.pressed, { backgroundColor: variantPressedColors[variant] }],
           (loading || disabled) && styles.disabled,
           style,
         ];
       }}
     >
-      <View pointerEvents="none" style={styles.glow} />
-      <View pointerEvents="none" style={styles.shine} />
       {loading ? (
-        <ActivityIndicator color={colors.white} />
+        <ActivityIndicator color={foregroundColor} />
       ) : (
         <View style={styles.content}>
-          {icon ? <Text style={styles.icon}>{icon}</Text> : null}
-          <Text style={styles.text}>{title}</Text>
+          <Text style={[styles.text, { color: foregroundColor }]}>{title}</Text>
         </View>
       )}
     </Pressable>
@@ -86,15 +119,13 @@ export function PrimaryButton({
 const styles = StyleSheet.create({
   button: {
     alignItems: "center",
-    borderRadius: 8,
+    borderRadius: radii.md,
     borderCurve: "continuous",
     borderWidth: 1,
-    boxShadow: "0 10px 22px rgba(21, 101, 255, 0.24)",
-    height: 48,
+    elevation: 4,
+    minHeight: 48,
     justifyContent: "center",
-    overflow: "hidden",
     paddingHorizontal: 20,
-    position: "relative",
     width: "100%",
   },
   content: {
@@ -102,50 +133,29 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 10,
     justifyContent: "center",
-    position: "relative",
-    zIndex: 2,
   },
   disabled: {
     opacity: 0.72,
   },
-  glow: {
-    backgroundColor: "rgba(0, 212, 255, 0.22)",
-    borderRadius: 32,
-    height: 42,
-    position: "absolute",
-    right: -18,
-    top: -26,
-    width: 92,
-  },
   hovered: {
-    boxShadow: "0 14px 28px rgba(21, 101, 255, 0.34)",
-    transform: [{ translateY: -1 }, { scale: 1.01 }],
-  },
-  icon: {
-    color: colors.white,
-    fontSize: 18,
-    fontWeight: "800",
+    transform: [{ translateY: -1 }],
   },
   pressed: {
     boxShadow: "0 10px 22px rgba(0, 0, 0, 0.28)",
     opacity: 0.9,
-    transform: [{ translateY: 1 }, { scale: 0.985 }],
+    transform: [{ translateY: 1 }],
   },
   secondaryButton: {
-    boxShadow: "0 12px 24px rgba(0, 0, 0, 0.24)",
+    boxShadow: "0 6px 16px rgba(0, 0, 0, 0.18)",
+    elevation: 2,
   },
-  shine: {
-    backgroundColor: "rgba(255, 255, 255, 0.13)",
-    height: "48%",
-    left: 1,
-    position: "absolute",
-    right: 1,
-    top: 1,
+  secondaryHovered: {
+    borderColor: colors.primary,
   },
   text: {
     color: colors.white,
     fontFamily: "Inter",
     fontSize: 14,
-    fontWeight: "900",
+    fontWeight: "600",
   },
 });

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   StyleSheet,
   Text,
@@ -15,14 +16,24 @@ type AppTextInputProps = TextInputProps & {
   keyboardType?: KeyboardTypeOptions;
 };
 
-export function AppTextInput({ icon, label, multiline, style, ...inputProps }: AppTextInputProps) {
+export function AppTextInput({ icon, label, multiline, onBlur, onFocus, style, ...inputProps }: AppTextInputProps) {
+  const [focused, setFocused] = useState(false);
+
   return (
     <View style={styles.field}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
-      <View style={[styles.inputWrapper, multiline && styles.textAreaWrapper, style]}>
+      <View style={[styles.inputWrapper, focused && styles.inputWrapperFocused, multiline && styles.textAreaWrapper, style]}>
         {icon ? <Text style={styles.icon}>{icon}</Text> : null}
         <TextInput
           multiline={multiline}
+          onBlur={(event) => {
+            setFocused(false);
+            onBlur?.(event);
+          }}
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
           placeholderTextColor={colors.muted}
           style={[styles.input, multiline && styles.textArea, icon && styles.inputWithIcon]}
           textAlignVertical={multiline ? "top" : "center"}
@@ -38,9 +49,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   icon: {
-    color: colors.primaryLight,
+    color: colors.primary,
     fontSize: 15,
-    fontWeight: "900",
+    fontWeight: "700",
     minWidth: 20,
     textAlign: "center",
   },
@@ -48,7 +59,7 @@ const styles = StyleSheet.create({
     color: colors.white,
     flex: 1,
     fontFamily: "Inter",
-    fontSize: 14,
+    fontSize: 15,
     minHeight: 44,
     padding: 0,
   },
@@ -59,21 +70,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: colors.input,
     borderColor: colors.border,
-    borderRadius: 8,
+    borderRadius: 11,
     borderCurve: "continuous",
     borderWidth: 1,
     flexDirection: "row",
     gap: 8,
-    minHeight: 46,
+    minHeight: 48,
     paddingHorizontal: 14,
     paddingVertical: 10,
+  },
+  inputWrapperFocused: {
+    borderColor: colors.primary,
+    boxShadow: "0 0 0 2px rgba(47, 129, 247, 0.12)",
   },
   label: {
     color: colors.textSecondary,
     fontFamily: "Inter",
-    fontSize: 12,
-    fontWeight: "900",
-    textTransform: "uppercase",
+    fontSize: 13,
+    fontWeight: "600",
   },
   textArea: {
     minHeight: 84,

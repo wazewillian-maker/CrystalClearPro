@@ -2,7 +2,7 @@ import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "r
 
 import colors from "../theme/colors";
 
-const brandIcon = require("../../assets/branding/icon.png");
+const brandLogo = require("../../assets/branding/next-pool-logo-dark.png");
 
 type BrandLogoProps = {
   align?: "left" | "center";
@@ -24,17 +24,26 @@ export function BrandLogo({
   const large = size === "large";
 
   return (
-    <View style={[styles.logoRow, centered && styles.logoCentered, style]}>
-      <Image
-        accessibilityLabel="Logo Next Pool"
-        source={brandIcon}
-        style={[styles.logoImage, compact && styles.logoImageSmall, large && styles.logoImageLarge]}
-      />
-      {showText && !large ? (
-        <View style={[styles.logoTextBlock, centered && styles.logoTextCentered]}>
-          <Text style={[styles.brandName, compact && styles.brandNameSmall]}>Next Pool</Text>
+    <View style={[styles.logoRow, centered && styles.logoCentered, large && styles.logoLarge, style]}>
+      <View
+        accessibilityLabel="Símbolo Next Pool"
+        accessible
+        style={[styles.symbolCrop, compact && styles.symbolCropSmall, large && styles.symbolCropLarge]}
+      >
+        <Image
+          resizeMode="contain"
+          source={brandLogo}
+          style={[styles.symbolSource, compact && styles.symbolSourceSmall, large && styles.symbolSourceLarge]}
+        />
+      </View>
+      {showText || large ? (
+        <View style={[styles.logoTextBlock, centered && styles.logoTextCentered, large && styles.logoTextBlockLarge]}>
+          <Text style={[styles.brandName, compact && styles.brandNameSmall, large && styles.brandNameLarge]}>
+            <Text style={styles.brandNamePrimary}>Next</Text>{" "}
+            <Text style={styles.brandNameAccent}>Pool</Text>
+          </Text>
           {showSubtitle ? (
-            <Text style={styles.brandSubtitle}>Gestao Inteligente para Piscinas</Text>
+            <Text style={styles.brandSubtitle}>Gestão Inteligente para Piscinas</Text>
           ) : null}
         </View>
       ) : null}
@@ -53,21 +62,30 @@ export function BrandFooter() {
 
 const styles = StyleSheet.create({
   brandName: {
-    color: colors.white,
     fontFamily: "Poppins",
     fontSize: 20,
-    fontWeight: "900",
-    letterSpacing: 4,
+    fontWeight: "700",
+    letterSpacing: 2,
     textTransform: "uppercase",
   },
   brandNameSmall: {
     fontSize: 16,
   },
+  brandNameAccent: {
+    color: colors.primaryLight,
+  },
+  brandNameLarge: {
+    fontSize: 30,
+    letterSpacing: 0.5,
+  },
+  brandNamePrimary: {
+    color: colors.white,
+  },
   brandSubtitle: {
     color: colors.textSecondary,
     fontFamily: "Inter",
     fontSize: 13,
-    fontWeight: "700",
+    fontWeight: "600",
     letterSpacing: 1,
   },
   footer: {
@@ -78,7 +96,7 @@ const styles = StyleSheet.create({
   footerText: {
     color: colors.textSecondary,
     fontSize: 13,
-    fontWeight: "900",
+    fontWeight: "700",
   },
   footerVersion: {
     color: colors.muted,
@@ -88,22 +106,13 @@ const styles = StyleSheet.create({
   logoCentered: {
     alignItems: "center",
     flexDirection: "column",
+    justifyContent: "center",
+    width: "100%",
   },
-  logoImage: {
-    borderRadius: 12,
-    height: 56,
-    width: 56,
-  },
-  logoImageLarge: {
-    borderRadius: 24,
-    height: 150,
-    resizeMode: "contain",
-    width: 150,
-  },
-  logoImageSmall: {
-    borderRadius: 10,
-    height: 34,
-    width: 34,
+  logoLarge: {
+    justifyContent: "center",
+    maxWidth: 260,
+    width: "100%",
   },
   logoRow: {
     alignItems: "center",
@@ -113,7 +122,38 @@ const styles = StyleSheet.create({
   logoTextBlock: {
     gap: 3,
   },
+  logoTextBlockLarge: {
+    gap: 8,
+  },
   logoTextCentered: {
     alignItems: "center",
+  },
+  symbolCrop: {
+    height: 56,
+    overflow: "hidden",
+    width: 96,
+  },
+  symbolCropLarge: {
+    height: 82,
+    width: 138,
+  },
+  symbolCropSmall: {
+    height: 36,
+    width: 62,
+  },
+  symbolSource: {
+    height: 160,
+    marginTop: -54,
+    width: 160,
+  },
+  symbolSourceLarge: {
+    height: 232,
+    marginTop: -78,
+    width: 232,
+  },
+  symbolSourceSmall: {
+    height: 104,
+    marginTop: -35,
+    width: 104,
   },
 });

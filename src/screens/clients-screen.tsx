@@ -148,7 +148,7 @@ export function ClientsScreen({
 
 const styles = StyleSheet.create({
   clientCard: {
-    backgroundColor: "rgba(13, 43, 77, 0.86)",
+    backgroundColor: "rgba(15, 41, 66, 0.88)",
     borderColor: colors.border,
     gap: 8,
   },

@@ -1,7 +1,7 @@
 import React from "react";
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
-import colors from "../theme/colors";
+import colors, { radii, shadows, spacing } from "../theme/colors";
 
 type AppCardProps = {
   accessibilityLabel?: string;
@@ -38,30 +38,30 @@ export function AppCard({
 
 const toneStyles = {
   danger: {
-    backgroundColor: "rgba(239, 68, 68, 0.16)",
-    borderColor: "rgba(239, 68, 68, 0.42)",
+    backgroundColor: "rgba(239, 68, 68, 0.08)",
+    borderColor: "rgba(239, 68, 68, 0.28)",
   },
   default: {},
   success: {
-    backgroundColor: "rgba(34, 197, 94, 0.16)",
-    borderColor: "rgba(34, 197, 94, 0.42)",
+    backgroundColor: "rgba(34, 197, 94, 0.08)",
+    borderColor: "rgba(34, 197, 94, 0.28)",
   },
   warning: {
-    backgroundColor: "rgba(245, 158, 11, 0.16)",
-    borderColor: "rgba(245, 158, 11, 0.42)",
+    backgroundColor: "rgba(245, 158, 11, 0.08)",
+    borderColor: "rgba(245, 158, 11, 0.28)",
   },
 };
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.cardElevated,
-    borderColor: colors.border,
-    borderRadius: 12,
+    backgroundColor: colors.card,
+    borderColor: colors.borderSubtle,
+    borderRadius: radii.lg,
     borderCurve: "continuous",
     borderWidth: 1,
-    boxShadow: "0 18px 36px rgba(0, 0, 0, 0.26)",
-    gap: 14,
-    padding: 16,
+    boxShadow: shadows.card,
+    gap: spacing.md,
+    padding: spacing.lg,
   },
   cardPressed: {
     opacity: 0.88,

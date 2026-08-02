@@ -773,7 +773,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   employeeOptionSelected: {
-    backgroundColor: "rgba(21, 101, 255, 0.28)",
+    backgroundColor: "rgba(47, 129, 247, 0.1)",
     borderColor: colors.primaryLight,
   },
   employeeOptionText: {
@@ -816,7 +816,7 @@ const styles = StyleSheet.create({
     opacity: 0.84,
   },
   filterChipSelected: {
-    backgroundColor: "rgba(21, 101, 255, 0.3)",
+    backgroundColor: "rgba(34, 211, 197, 0.1)",
     borderColor: colors.primaryLight,
   },
   filterChipText: {

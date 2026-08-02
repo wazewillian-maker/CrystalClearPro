@@ -1,6 +1,7 @@
 import React from "react";
 import {
   KeyboardAvoidingView,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,9 +11,11 @@ import { StatusBar } from "expo-status-bar";
 
 import { AppCard } from "../components/app-card";
 import { AppTextInput } from "../components/app-text-input";
-import { BrandFooter, BrandLogo } from "../components/brand";
+import { BrandFooter } from "../components/brand";
 import { PrimaryButton } from "../components/primary-button";
 import colors from "../theme/colors";
+
+const loginBrandSymbol = require("../../assets/branding/next-pool-symbol-transparent.png");
 
 export type TestUserRole = "owner" | "staff" | "client";
 
@@ -98,18 +101,12 @@ export function LoginScreen({
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.root}>
       <StatusBar style="light" />
-      <View pointerEvents="none" style={styles.backgroundGlowTop} />
-      <View pointerEvents="none" style={styles.backgroundGlowBottom} />
       <ScrollView
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.brand}>
-          <BrandLogo align="center" showText={false} size="large" />
-          <Text style={styles.title}>Next Pool</Text>
-          <Text style={styles.subtitle}>Gestao Inteligente para Piscinas</Text>
-        </View>
+        <LoginBrand />
 
         <AppCard style={styles.card}>
           <View style={styles.cardHeader}>
@@ -147,15 +144,9 @@ export function LoginScreen({
             </Text>
           ) : null}
 
-          <PrimaryButton
-            icon=">"
-            loading={isSubmitting}
-            title="Entrar"
-            onPress={handleFirebaseLogin}
-          />
+          <PrimaryButton loading={isSubmitting} title="Entrar" onPress={handleFirebaseLogin} />
 
           <PrimaryButton
-            icon="?"
             loading={isResettingPassword}
             onPress={handlePasswordReset}
             title="Esqueci minha senha"
@@ -164,7 +155,6 @@ export function LoginScreen({
 
           {showFirstAccessButton ? (
             <PrimaryButton
-              icon="+"
               onPress={onOpenFirstAccess}
               title="Configurar primeiro acesso"
               variant="success"
@@ -179,34 +169,98 @@ export function LoginScreen({
   );
 }
 
+function LoginBrand() {
+  return (
+    <View style={styles.brandContainer}>
+      <View style={styles.brandSymbolFrame}>
+        <View style={styles.brandSymbolCrop}>
+          <Image
+            accessibilityLabel="Símbolo Next Pool"
+            resizeMode="contain"
+            source={loginBrandSymbol}
+            style={styles.brandSymbol}
+          />
+        </View>
+      </View>
+
+      <View style={styles.brandNameContainer}>
+        <Text style={[styles.brandName, styles.brandNamePrimary]}>PRÓXIMO</Text>
+        <Text style={[styles.brandName, styles.brandNameAccent]}>PISCINA</Text>
+      </View>
+
+      <Text style={styles.brandSubtitle}>Gestão Inteligente para Piscinas</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  backgroundGlowBottom: {
-    backgroundColor: "rgba(21, 101, 255, 0.18)",
-    borderRadius: 220,
-    bottom: -120,
-    height: 280,
-    position: "absolute",
-    right: -120,
-    width: 280,
-  },
-  backgroundGlowTop: {
-    backgroundColor: "rgba(0, 212, 255, 0.16)",
-    borderRadius: 260,
-    height: 340,
-    left: -170,
-    position: "absolute",
-    top: -150,
-    width: 340,
-  },
-  brand: {
+  brandContainer: {
+    alignSelf: "center",
     alignItems: "center",
-    gap: 8,
-    paddingTop: 10,
+    backgroundColor: "transparent",
+    borderWidth: 0,
+    elevation: 0,
+    gap: 0,
+    justifyContent: "center",
+    overflow: "visible",
+    shadowOpacity: 0,
+    width: "100%",
+  },
+  brandName: {
+    alignSelf: "center",
+    fontFamily: "Poppins",
+    fontSize: 30,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+    lineHeight: 32,
+    textAlign: "center",
+  },
+  brandNameAccent: {
+    color: colors.primaryLight,
+  },
+  brandNameContainer: {
+    alignItems: "center",
+    gap: 2,
+    justifyContent: "center",
+    marginBottom: 10,
+    width: "100%",
+  },
+  brandNamePrimary: {
+    color: colors.white,
+  },
+  brandSubtitle: {
+    alignSelf: "center",
+    color: colors.textSecondary,
+    fontFamily: "Inter",
+    fontSize: 13,
+    fontWeight: "600",
+    letterSpacing: 1,
+    textAlign: "center",
+  },
+  brandSymbol: {
+    backgroundColor: "transparent",
+    height: 430,
+    marginTop: -144,
+    width: 430,
+  },
+  brandSymbolCrop: {
+    height: 144,
+    overflow: "hidden",
+    width: 215,
+  },
+  brandSymbolFrame: {
+    alignSelf: "center",
+    backgroundColor: "transparent",
+    height: 144,
+    marginBottom: 10,
+    width: 253,
   },
   card: {
-    backgroundColor: "rgba(13, 43, 77, 0.72)",
-    borderColor: colors.border,
+    alignSelf: "center",
+    backgroundColor: colors.card,
+    borderColor: colors.borderSubtle,
     gap: 16,
+    maxWidth: 440,
     width: "100%",
   },
   cardHeader: {
@@ -214,20 +268,20 @@ const styles = StyleSheet.create({
   },
   cardSubtitle: {
     color: colors.textSecondary,
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: 21,
   },
   cardTitle: {
     color: colors.white,
     fontFamily: "Poppins",
     fontSize: 22,
-    fontWeight: "900",
+    fontWeight: "700",
   },
   content: {
     flexGrow: 1,
-    gap: 28,
+    gap: 22,
     justifyContent: "center",
-    padding: 24,
+    padding: 20,
   },
   form: {
     gap: 14,
@@ -237,7 +291,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     fontSize: 14,
-    fontWeight: "800",
+    fontWeight: "600",
     lineHeight: 20,
     padding: 12,
   },
@@ -254,13 +308,6 @@ const styles = StyleSheet.create({
   root: {
     backgroundColor: colors.background,
     flex: 1,
-  },
-  subtitle: {
-    color: colors.textSecondary,
-    fontSize: 16,
-    lineHeight: 23,
-    maxWidth: 360,
-    textAlign: "center",
   },
   title: {
     color: colors.white,

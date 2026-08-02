@@ -183,7 +183,6 @@ export function HomeScreen({
               </View>
 
               <PrimaryButton
-                icon=">"
                 onPress={() => onStartAttendance(nextAgendaItem)}
                 style={styles.nextPoolButton}
                 title="Iniciar atendimento"
@@ -290,10 +289,9 @@ export function HomeScreen({
           <Text style={styles.sectionTitle}>Acoes principais</Text>
           <View style={styles.actionRow}>
             {canAccessClients ? (
-              <PrimaryButton icon="+" onPress={onOpenClients} style={styles.headerButton} title="Clientes" />
+              <PrimaryButton onPress={onOpenClients} style={styles.headerButton} title="Clientes" />
             ) : null}
             <PrimaryButton
-              icon=">"
               onPress={onOpenProducts}
               style={styles.productsButton}
               title="Produtos Pendentes"
@@ -301,26 +299,23 @@ export function HomeScreen({
             />
             {canOpenStandaloneAttendance ? (
               <PrimaryButton
-                icon=">"
                 onPress={onOpenAttendance}
                 style={styles.attendanceButton}
                 title="Atendimento"
               />
             ) : null}
-            <PrimaryButton icon=">" onPress={onOpenAgenda} style={styles.headerButton} title="Agenda" />
+            <PrimaryButton onPress={onOpenAgenda} style={styles.headerButton} title="Agenda" />
             <PrimaryButton
-              icon=">"
               onPress={onOpenHistory}
               style={styles.historyButton}
               title="Historico"
               variant="success"
             />
             {canAccessFinance ? (
-              <PrimaryButton icon=">" onPress={onOpenFinance} style={styles.financeButton} title="Financeiro" />
+              <PrimaryButton onPress={onOpenFinance} style={styles.financeButton} title="Financeiro" />
             ) : null}
             {canManageTeam ? (
               <PrimaryButton
-                icon="+"
                 onPress={canAccessAdmin ? onOpenAdmin : onOpenTeam}
                 style={styles.headerButton}
                 title="Funcionarios"
@@ -328,7 +323,6 @@ export function HomeScreen({
             ) : null}
             {canAccessAdmin ? (
               <PrimaryButton
-                icon=">"
                 onPress={onOpenAdmin}
                 style={styles.adminButton}
                 title="Administração"
@@ -337,15 +331,14 @@ export function HomeScreen({
             ) : null}
             {canAccessAdmin ? (
               <PrimaryButton
-                icon="~"
                 onPress={onOpenFirebaseDiagnostics}
                 style={styles.diagnosticsButton}
                 title="Diagnostico Firebase"
                 variant="secondary"
               />
             ) : null}
-            <PrimaryButton icon="~" onPress={onSwitchProfile} style={styles.clientAreaButton} title="Trocar Perfil" />
-            <PrimaryButton icon="x" onPress={onLogout} style={styles.headerButton} title="Sair" variant="danger" />
+            <PrimaryButton onPress={onSwitchProfile} style={styles.clientAreaButton} title="Trocar perfil" />
+            <PrimaryButton onPress={onLogout} style={styles.headerButton} title="Sair" variant="danger" />
           </View>
         </View>
 
@@ -437,7 +430,7 @@ const styles = StyleSheet.create({
   agendaClient: {
     color: colors.white,
     fontSize: 16,
-    fontWeight: "900",
+    fontWeight: "700",
   },
   agendaDetail: {
     color: colors.textSecondary,
@@ -467,7 +460,7 @@ const styles = StyleSheet.create({
     width: 178,
   },
   completionCard: {
-    backgroundColor: "rgba(13, 43, 77, 0.9)",
+    backgroundColor: colors.card,
     gap: 18,
   },
   completionGrid: {
@@ -479,7 +472,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.input,
     borderColor: colors.border,
     borderCurve: "continuous",
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     flexBasis: 150,
     flexGrow: 1,
@@ -489,31 +482,34 @@ const styles = StyleSheet.create({
   completionLabel: {
     color: colors.textSecondary,
     fontSize: 13,
-    fontWeight: "800",
+    fontWeight: "600",
     lineHeight: 18,
   },
   completionTitle: {
     color: colors.white,
     fontFamily: "Poppins",
     fontSize: 22,
-    fontWeight: "900",
+    fontWeight: "700",
     lineHeight: 28,
   },
   completionValue: {
     color: colors.white,
     fontSize: 28,
-    fontWeight: "900",
+    fontWeight: "700",
   },
   content: {
+    alignSelf: "center",
     gap: 24,
+    maxWidth: 1240,
     padding: 20,
     paddingTop: 28,
+    width: "100%",
   },
   eyebrow: {
     color: colors.primaryLight,
     fontFamily: "Inter",
     fontSize: 13,
-    fontWeight: "900",
+    fontWeight: "700",
     textTransform: "uppercase",
   },
   employeeCard: {
@@ -535,7 +531,7 @@ const styles = StyleSheet.create({
     color: colors.white,
     fontFamily: "Poppins",
     fontSize: 17,
-    fontWeight: "900",
+    fontWeight: "700",
   },
   financeButton: {
     alignSelf: "flex-start",
@@ -577,9 +573,9 @@ const styles = StyleSheet.create({
     maxWidth: 260,
   },
   nextPoolCard: {
-    backgroundColor: "rgba(13, 43, 77, 0.92)",
-    borderColor: colors.border,
-    boxShadow: "0 18px 40px rgba(0, 0, 0, 0.32)",
+    backgroundColor: colors.card,
+    borderColor: colors.borderSubtle,
+    boxShadow: "0 10px 28px rgba(0, 0, 0, 0.22)",
     gap: 16,
     overflow: "hidden",
     padding: 16,
@@ -599,20 +595,20 @@ const styles = StyleSheet.create({
     color: colors.primaryLight,
     fontFamily: "Inter",
     fontSize: 12,
-    fontWeight: "900",
+    fontWeight: "700",
     textTransform: "uppercase",
   },
   nextPoolImageWrap: {
     borderCurve: "continuous",
-    borderRadius: 18,
+    borderRadius: 12,
     overflow: "hidden",
   },
   nextPoolName: {
     color: colors.white,
     fontFamily: "Poppins",
-    fontSize: 26,
-    fontWeight: "900",
-    lineHeight: 31,
+    fontSize: 24,
+    fontWeight: "700",
+    lineHeight: 29,
   },
   nextPoolTitleBlock: {
     flex: 1,
@@ -631,7 +627,7 @@ const styles = StyleSheet.create({
   noticeText: {
     color: colors.warning,
     fontSize: 14,
-    fontWeight: "900",
+    fontWeight: "600",
     lineHeight: 20,
   },
   productsButton: {
@@ -650,7 +646,7 @@ const styles = StyleSheet.create({
   sectionCount: {
     color: colors.muted,
     fontSize: 14,
-    fontWeight: "800",
+    fontWeight: "600",
   },
   sectionHeader: {
     alignItems: "center",
@@ -661,7 +657,7 @@ const styles = StyleSheet.create({
     color: colors.white,
     fontFamily: "Poppins",
     fontSize: 22,
-    fontWeight: "900",
+    fontWeight: "700",
   },
   subtitle: {
     color: colors.textSecondary,
@@ -679,7 +675,7 @@ const styles = StyleSheet.create({
   summaryTitle: {
     color: colors.white,
     fontSize: 18,
-    fontWeight: "900",
+    fontWeight: "700",
   },
   taskList: {
     gap: 12,
@@ -687,8 +683,8 @@ const styles = StyleSheet.create({
   title: {
     color: colors.white,
     fontFamily: "Poppins",
-    fontSize: 31,
-    fontWeight: "900",
-    lineHeight: 37,
+    fontSize: 28,
+    fontWeight: "700",
+    lineHeight: 34,
   },
 });

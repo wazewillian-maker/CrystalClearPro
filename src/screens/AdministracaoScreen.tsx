@@ -1002,14 +1002,14 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   assignmentItemSelected: {
-    backgroundColor: "rgba(21, 101, 255, 0.28)",
+    backgroundColor: "rgba(47, 129, 247, 0.1)",
     borderColor: colors.primaryLight,
   },
   assignmentList: {
     gap: 10,
   },
   assignmentPanel: {
-    backgroundColor: "rgba(13, 43, 77, 0.72)",
+    backgroundColor: "rgba(15, 41, 66, 0.78)",
     gap: 14,
   },
   assignmentStatus: {
@@ -1020,7 +1020,7 @@ const styles = StyleSheet.create({
   },
   avatar: {
     alignItems: "center",
-    backgroundColor: "rgba(21, 101, 255, 0.28)",
+    backgroundColor: "rgba(47, 129, 247, 0.1)",
     borderColor: colors.borderStrong,
     borderCurve: "continuous",
     borderRadius: 22,
@@ -1119,7 +1119,7 @@ const styles = StyleSheet.create({
     opacity: 0.86,
   },
   modeOptionSelected: {
-    backgroundColor: "rgba(21, 101, 255, 0.28)",
+    backgroundColor: "rgba(47, 129, 247, 0.1)",
     borderColor: colors.primaryLight,
   },
   modeOptionText: {
@@ -1216,7 +1216,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   selectOptionSelected: {
-    backgroundColor: "rgba(21, 101, 255, 0.28)",
+    backgroundColor: "rgba(34, 211, 197, 0.1)",
   },
   selectOptionText: {
     color: colors.white,

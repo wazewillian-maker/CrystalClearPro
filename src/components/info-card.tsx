@@ -57,16 +57,17 @@ export function InfoCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.cardElevated,
-    borderColor: "rgba(255, 255, 255, 0.14)",
+    backgroundColor: colors.card,
+    borderColor: colors.borderSubtle,
     borderRadius: 14,
     borderCurve: "continuous",
     borderWidth: 1,
-    boxShadow: "0 18px 34px rgba(0, 0, 0, 0.24)",
+    boxShadow: "0 8px 24px rgba(0, 0, 0, 0.18)",
     flex: 1,
-    gap: 10,
-    minWidth: 148,
-    padding: 18,
+    flexBasis: 220,
+    gap: 8,
+    minWidth: 220,
+    padding: 16,
   },
   cardPressed: {
     opacity: 0.84,
@@ -79,18 +80,17 @@ const styles = StyleSheet.create({
   label: {
     color: colors.muted,
     fontSize: 13,
-    fontWeight: "900",
-    textTransform: "uppercase",
+    fontWeight: "600",
   },
   marker: {
     borderRadius: 999,
-    height: 8,
-    width: 40,
+    height: 4,
+    width: 32,
   },
   value: {
     color: colors.white,
-    fontSize: 30,
+    fontSize: 26,
     fontVariant: ["tabular-nums"],
-    fontWeight: "900",
+    fontWeight: "700",
   },
 });

@@ -29,32 +29,32 @@ export function StatusBadge({ label, tone = "info" }: StatusBadgeProps) {
 
 const toneStyles = {
   approved: {
-    backgroundColor: "rgba(34, 197, 94, 0.2)",
-    borderColor: "rgba(34, 197, 94, 0.52)",
+    backgroundColor: "rgba(34, 197, 94, 0.1)",
+    borderColor: "rgba(34, 197, 94, 0.3)",
   },
   completed: {
-    backgroundColor: "rgba(34, 197, 94, 0.2)",
-    borderColor: "rgba(34, 197, 94, 0.52)",
+    backgroundColor: "rgba(34, 197, 94, 0.1)",
+    borderColor: "rgba(34, 197, 94, 0.3)",
   },
   delivered: {
-    backgroundColor: "rgba(30, 139, 255, 0.22)",
-    borderColor: "rgba(30, 139, 255, 0.56)",
+    backgroundColor: "rgba(47, 129, 247, 0.1)",
+    borderColor: "rgba(47, 129, 247, 0.3)",
   },
   info: {
-    backgroundColor: "rgba(30, 139, 255, 0.18)",
-    borderColor: "rgba(30, 139, 255, 0.44)",
+    backgroundColor: "rgba(47, 129, 247, 0.1)",
+    borderColor: "rgba(47, 129, 247, 0.3)",
   },
   paid: {
-    backgroundColor: "rgba(34, 197, 94, 0.2)",
-    borderColor: "rgba(34, 197, 94, 0.52)",
+    backgroundColor: "rgba(34, 197, 94, 0.1)",
+    borderColor: "rgba(34, 197, 94, 0.3)",
   },
   pending: {
-    backgroundColor: "rgba(245, 158, 11, 0.2)",
-    borderColor: "rgba(245, 158, 11, 0.52)",
+    backgroundColor: "rgba(245, 158, 11, 0.1)",
+    borderColor: "rgba(245, 158, 11, 0.3)",
   },
   rejected: {
-    backgroundColor: "rgba(239, 68, 68, 0.2)",
-    borderColor: "rgba(239, 68, 68, 0.52)",
+    backgroundColor: "rgba(239, 68, 68, 0.1)",
+    borderColor: "rgba(239, 68, 68, 0.3)",
   },
 };
 
@@ -62,13 +62,12 @@ const styles = StyleSheet.create({
   badge: {
     borderRadius: 999,
     borderWidth: 1,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
   },
   text: {
     color: colors.white,
-    fontSize: 12,
-    fontWeight: "900",
-    textTransform: "uppercase",
+    fontSize: 11,
+    fontWeight: "600",
   },
 });

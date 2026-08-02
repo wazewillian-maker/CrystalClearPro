@@ -56,25 +56,25 @@ const styles = StyleSheet.create({
   eyebrow: {
     color: colors.primary,
     fontSize: 13,
-    fontWeight: "900",
+    fontWeight: "700",
     textTransform: "uppercase",
   },
   header: {
     alignItems: "flex-start",
-    gap: 18,
+    gap: 14,
   },
   headerText: {
     gap: 8,
   },
   subtitle: {
     color: colors.textSecondary,
-    fontSize: 16,
-    lineHeight: 23,
+    fontSize: 14,
+    lineHeight: 21,
   },
   title: {
     color: colors.white,
-    fontSize: 32,
-    fontWeight: "900",
-    lineHeight: 38,
+    fontSize: 28,
+    fontWeight: "700",
+    lineHeight: 34,
   },
 });

@@ -470,7 +470,7 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   assignmentCardSelected: {
-    backgroundColor: "rgba(21, 101, 255, 0.28)",
+    backgroundColor: "rgba(47, 129, 247, 0.1)",
     borderColor: colors.primaryLight,
   },
   assignmentInfo: {
@@ -608,7 +608,7 @@ const styles = StyleSheet.create({
     opacity: 0.86,
   },
   roleOptionSelected: {
-    backgroundColor: "rgba(21, 101, 255, 0.28)",
+    backgroundColor: "rgba(34, 211, 197, 0.1)",
     borderColor: colors.primaryLight,
   },
   roleOptionText: {

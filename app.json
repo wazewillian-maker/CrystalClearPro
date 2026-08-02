@@ -5,23 +5,25 @@
     "scheme": "nextpool",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/branding/icon.png",
+    "icon": "./assets/branding/next-pool-icon-dark.png",
     "userInterfaceStyle": "dark",
+    "androidStatusBar": {
+      "backgroundColor": "#070B16",
+      "barStyle": "light-content"
+    },
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0A1B2E",
-        "foregroundImage": "./assets/branding/icon.png",
-        "backgroundImage": "./assets/branding/icon.png",
-        "monochromeImage": "./assets/branding/icon.png"
+        "backgroundColor": "#070B16",
+        "foregroundImage": "./assets/branding/next-pool-icon-dark.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.crystalclear.CrystalClearPro"
     },
     "web": {
-      "favicon": "./assets/branding/favicon.png"
+      "favicon": "./assets/branding/next-pool-icon-dark.png"
     },
     "plugins": [
       [
@@ -35,8 +37,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0A1B2E",
-          "image": "./assets/branding/icon.png",
+          "backgroundColor": "#070B16",
+          "image": "./assets/branding/next-pool-splash-dark.png",
+          "imageWidth": 320,
           "resizeMode": "contain"
         }
       ]
