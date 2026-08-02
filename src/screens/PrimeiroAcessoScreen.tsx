@@ -87,7 +87,7 @@ export function PrimeiroAcessoScreen({ onBack, onConfigured }: PrimeiroAcessoScr
         <ScreenHeader
           eyebrow="Primeiro acesso"
           onBack={onBack}
-          subtitle="Configure a primeira empresa e o primeiro usuÃ¡rio Dono do Crystal Clear Pro."
+          subtitle="Configure a primeira empresa e o primeiro usuÃ¡rio Dono do Next Pool."
           title="Primeiro Acesso"
         />
 
@@ -97,7 +97,7 @@ export function PrimeiroAcessoScreen({ onBack, onConfigured }: PrimeiroAcessoScr
             icon="â—†"
             label="Nome da empresa"
             onChangeText={setCompanyName}
-            placeholder="Crystal Clear Piscinas"
+            placeholder="Next Pool Piscinas"
             value={companyName}
           />
 

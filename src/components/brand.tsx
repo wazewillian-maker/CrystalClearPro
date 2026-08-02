@@ -3,7 +3,6 @@ import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "r
 import colors from "../theme/colors";
 
 const brandIcon = require("../../assets/branding/icon.png");
-const brandLogo = require("../../assets/branding/logo.png");
 
 type BrandLogoProps = {
   align?: "left" | "center";
@@ -27,13 +26,13 @@ export function BrandLogo({
   return (
     <View style={[styles.logoRow, centered && styles.logoCentered, style]}>
       <Image
-        accessibilityLabel="Logo Crystal Clear Pro"
-        source={large ? brandLogo : brandIcon}
+        accessibilityLabel="Logo Next Pool"
+        source={brandIcon}
         style={[styles.logoImage, compact && styles.logoImageSmall, large && styles.logoImageLarge]}
       />
       {showText && !large ? (
         <View style={[styles.logoTextBlock, centered && styles.logoTextCentered]}>
-          <Text style={[styles.brandName, compact && styles.brandNameSmall]}>Crystal Clear Pro</Text>
+          <Text style={[styles.brandName, compact && styles.brandNameSmall]}>Next Pool</Text>
           {showSubtitle ? (
             <Text style={styles.brandSubtitle}>Gestao Inteligente para Piscinas</Text>
           ) : null}
@@ -46,7 +45,7 @@ export function BrandLogo({
 export function BrandFooter() {
   return (
     <View style={styles.footer}>
-      <Text style={styles.footerText}>Crystal Clear Pro</Text>
+      <Text style={styles.footerText}>Next Pool</Text>
       <Text style={styles.footerVersion}>Versao 1.0 Beta</Text>
     </View>
   );
@@ -96,10 +95,10 @@ const styles = StyleSheet.create({
     width: 56,
   },
   logoImageLarge: {
-    borderRadius: 0,
+    borderRadius: 24,
     height: 150,
     resizeMode: "contain",
-    width: 304,
+    width: 150,
   },
   logoImageSmall: {
     borderRadius: 10,

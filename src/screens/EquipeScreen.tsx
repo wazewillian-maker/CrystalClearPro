@@ -332,7 +332,7 @@ export function EquipeScreen({
             keyboardType="email-address"
             label="E-mail"
             onChangeText={setEmail}
-            placeholder="funcionario@crystalclear.com"
+            placeholder="funcionario@nextpool.com"
             value={email}
           />
 

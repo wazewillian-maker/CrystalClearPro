@@ -830,7 +830,7 @@ export function AdministracaoScreen({
               keyboardType="email-address"
               label="E-mail"
               onChangeText={(value) => updateForm("email", value)}
-              placeholder="email@crystalclear.com"
+              placeholder="email@nextpool.com"
               style={styles.inputControl}
               value={form.email}
             />

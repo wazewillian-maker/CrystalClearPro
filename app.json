@@ -1,7 +1,8 @@
 {
   "expo": {
-    "name": "CrystalClearPro",
-    "slug": "CrystalClearPro",
+    "name": "Next Pool",
+    "slug": "next-pool",
+    "scheme": "nextpool",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/branding/icon.png",
@@ -26,16 +27,16 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Permita que o Crystal Clear Pro use a camera para registrar piscinas e atendimentos.",
+          "cameraPermission": "Permita que o Next Pool use a camera para registrar piscinas e atendimentos.",
           "microphonePermission": false,
-          "photosPermission": "Permita que o Crystal Clear Pro acesse suas fotos para registrar piscinas e atendimentos."
+          "photosPermission": "Permita que o Next Pool acesse suas fotos para registrar piscinas e atendimentos."
         }
       ],
       [
         "expo-splash-screen",
         {
           "backgroundColor": "#0A1B2E",
-          "image": "./assets/branding/splash.png",
+          "image": "./assets/branding/icon.png",
           "resizeMode": "contain"
         }
       ]

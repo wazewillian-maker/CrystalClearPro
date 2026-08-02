@@ -107,7 +107,7 @@ export function LoginScreen({
       >
         <View style={styles.brand}>
           <BrandLogo align="center" showText={false} size="large" />
-          <Text style={styles.title}>Crystal Clear Pro</Text>
+          <Text style={styles.title}>Next Pool</Text>
           <Text style={styles.subtitle}>Gestao Inteligente para Piscinas</Text>
         </View>
 
@@ -124,7 +124,7 @@ export function LoginScreen({
               keyboardType="email-address"
               label="E-mail"
               onChangeText={setEmail}
-              placeholder="tecnico@crystalclear.com"
+              placeholder="tecnico@nextpool.com"
               value={email}
             />
 
