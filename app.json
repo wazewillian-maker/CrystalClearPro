@@ -20,7 +20,7 @@
         "foregroundImage": "./assets/branding/next-pool-icon-dark.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.crystalclear.CrystalClearPro"
+      "package": "com.nextpool.app"
     },
     "web": {
       "favicon": "./assets/branding/next-pool-icon-dark.png"
