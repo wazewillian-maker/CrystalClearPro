@@ -26,6 +26,7 @@ import { usePhotoSync } from "./src/hooks/use-photo-sync";
 import { clientesRepository } from "./src/repositories/clientes-repository";
 import { funcionariosRepository } from "./src/repositories/funcionarios-repository";
 import { piscinasRepository } from "./src/repositories/piscinas-repository";
+import { piscinasOperacionaisRepository } from "./src/repositories/piscinas-operacionais-repository";
 import { usuariosRepository } from "./src/repositories/usuarios-repository";
 import { visitasRepository } from "./src/repositories/visitas-repository";
 import { firstAccessService } from "./src/services/first-access-service";
@@ -45,6 +46,7 @@ import type { Employee, EmployeeFormData } from "./src/types/employee";
 import type { PaymentStatuses } from "./src/types/finance";
 import type { Funcionario } from "./src/types/funcionario";
 import type { Piscina, PiscinaFormData, PlanoAtendimento } from "./src/types/piscina";
+import type { PiscinaOperacional } from "./src/types/piscina-operacional";
 import type { UsuarioPerfil } from "./src/types/usuario";
 import type { Visita, VisitaOrigem, VisitaStatus } from "./src/types/visita";
 import { getAgendaItemsForLocalDay } from "./src/utils/daily-agenda";
@@ -162,7 +164,7 @@ function AppContent() {
     isTestMode ? activeRole === "owner" : authenticatedPerfil === "dono" || authenticatedPerfil === "socio";
   const canAccessFinance =
     isTestMode ? activeRole === "owner" : authenticatedPerfil === "dono" || authenticatedPerfil === "socio";
-  const canAccessAdmin = isTestMode ? activeRole === "owner" : authenticatedPerfil === "dono";
+  const canAccessAdmin = isTestMode ? activeRole === "owner" : authenticatedPerfil === "dono" || authenticatedPerfil === "socio";
   const canViewCommercialData = canAccessClients;
   const isEmployeeProfileView = isOperationalStaffView;
   const activeEmployee =
@@ -557,9 +559,9 @@ function AppContent() {
     setClientsError("");
 
     try {
-      const [firestoreClient, firestorePools] = await Promise.all([
+      const [firestoreClient, firestoreOperationalPools] = await Promise.all([
         clientesRepository.getById(clienteId),
-        piscinasRepository.listByCliente(clienteId),
+        piscinasOperacionaisRepository.listByCliente(authenticatedUserProfile?.empresaId ?? "", clienteId),
       ]);
 
       if (!firestoreClient || firestoreClient.status === "inativo") {
@@ -569,7 +571,9 @@ function AppContent() {
       }
 
       const activePools = await hydratePoolReferencePhotos(
-        firestorePools.filter((pool) => pool.status !== "inativa"),
+        firestoreOperationalPools
+          .filter((pool) => pool.status !== "inativa")
+          .map(mapOperationalPoolToPiscina),
       );
       setClients([
         mapFirestoreClientToAppClient(
@@ -587,7 +591,11 @@ function AppContent() {
 
   async function loadFirestoreAttendances(profile: NonNullable<typeof authenticatedUserProfile>) {
     try {
-      const firestoreAttendances = await atendimentoService.listarPorEmpresa(profile.empresaId);
+      const firestoreAttendances = profile.perfil === "funcionario" && profile.funcionarioId
+        ? await atendimentoService.listarPorFuncionario(profile.empresaId, profile.funcionarioId)
+        : profile.perfil === "cliente" && profile.clienteId
+          ? await atendimentoService.listarPorCliente(profile.empresaId, profile.clienteId)
+          : await atendimentoService.listarPorEmpresa(profile.empresaId);
       const mappedAttendances = firestoreAttendances.map((attendance) =>
         mapFirestoreAttendanceToAttendanceRecord(attendance, clients, pools),
       );
@@ -654,22 +662,23 @@ function AppContent() {
       }
 
       const funcionarioId = profile.funcionarioId;
-      let [firestoreVisits, firestoreClients, firestorePools] = await Promise.all([
+      let [firestoreVisits, firestoreClients, firestorePools, operationalPools] = await Promise.all([
         profile.perfil === "funcionario" && funcionarioId
           ? visitasRepository.listByFuncionario(profile.empresaId, funcionarioId)
           : visitasRepository.listByEmpresa(profile.empresaId),
-        clientesRepository.listByEmpresa(profile.empresaId),
-        piscinasRepository.listByEmpresa(profile.empresaId),
+        profile.perfil === "funcionario" ? Promise.resolve([] as Cliente[]) : clientesRepository.listByEmpresa(profile.empresaId),
+        profile.perfil === "funcionario" ? Promise.resolve([] as Piscina[]) : piscinasRepository.listByEmpresa(profile.empresaId),
+        profile.perfil === "funcionario" && funcionarioId
+          ? piscinasOperacionaisRepository.listByFuncionario(profile.empresaId, funcionarioId)
+          : Promise.resolve([] as PiscinaOperacional[]),
       ]);
       logSmartAgendaStep(diagnosticTraceId, "Visitas carregadas para atualizacao da interface.", {
         totalVisitas: firestoreVisits.length,
       });
 
-      const operationalData = buildOperationalData(
-        firestoreClients,
-        firestorePools,
-        profile.empresaId,
-      );
+      const operationalData = profile.perfil === "funcionario"
+        ? buildEmployeeOperationalData(operationalPools)
+        : buildOperationalData(firestoreClients, firestorePools, profile.empresaId);
       const agendaClients = operationalData.clients;
       const agendaPools = operationalData.pools;
       const validClientIds = new Set(agendaClients.map((client) => client.id));
@@ -736,7 +745,7 @@ function AppContent() {
     }
   }
 
-  function buildOperationalData(
+function buildOperationalData(
     companyClients: Cliente[],
     companyPools: Piscina[],
     empresaId: string,
@@ -2396,6 +2405,16 @@ function AppContent() {
   );
 }
 
+function buildEmployeeOperationalData(operationalPools: PiscinaOperacional[]) {
+  const pools = operationalPools
+    .filter((pool) => pool.status !== "inativa")
+    .map(mapOperationalPoolToPiscina);
+  const clients = operationalPools
+    .filter((pool) => pool.status !== "inativa")
+    .map(mapOperationalPoolToClient);
+  return { clients, pools };
+}
+
 function hasMonthlyValue(client: Client) {
   return typeof client.valorMensal === "number" && Number.isFinite(client.valorMensal);
 }
@@ -3166,6 +3185,54 @@ function mapFirestoreClientToOperationalClient(cliente: Cliente, piscina?: Pisci
     referencePhotoUri,
     valorMensal: 0,
     weekDays: [],
+  };
+}
+
+function mapOperationalPoolToPiscina(pool: PiscinaOperacional): Piscina {
+  return {
+    clienteId: pool.clienteId,
+    dataAvulsa: pool.dataAvulsa,
+    diaMensal: pool.diaMensal,
+    diasAtendimento: pool.diasAtendimento,
+    empresaId: pool.empresaId,
+    fotoReferenciaPath: pool.fotoReferenciaPath,
+    fotoReferenciaUrl: pool.fotoReferenciaUrl,
+    frequenciaSemanal: pool.frequenciaSemanal,
+    funcionarioId: pool.funcionarioId,
+    id: pool.piscinaId,
+    litros: pool.litros,
+    nome: pool.nome,
+    observacoes: pool.observacoes,
+    planoAtendimento: pool.planoAtendimento,
+    status: pool.status,
+    tipo: pool.tipo,
+  };
+}
+
+function mapOperationalPoolToClient(pool: PiscinaOperacional): Client {
+  const piscina = mapOperationalPoolToPiscina(pool);
+  return {
+    address: pool.endereco ?? "",
+    city: pool.cidade ?? "",
+    diaVencimento: 0,
+    diasAtendimento: piscina.diasAtendimento,
+    email: undefined,
+    frequency: "custom",
+    frequenciaSemanal: piscina.frequenciaSemanal,
+    id: pool.clienteId,
+    liters: piscina.litros,
+    name: pool.clienteNome,
+    neighborhood: pool.bairro ?? "",
+    notes: "",
+    phone: pool.clienteTelefone ?? "",
+    piscinaId: piscina.id,
+    plan: mapPlanoAtendimentoToClientPlan(piscina.planoAtendimento),
+    poolName: piscina.nome,
+    poolNotes: piscina.observacoes,
+    poolType: piscina.tipo,
+    referencePhotoUri: piscina.fotoReferenciaUrl,
+    valorMensal: 0,
+    weekDays: piscina.diasAtendimento ?? [],
   };
 }
 

@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Next Pool",
-    "slug": "next-pool",
+    "slug": "CrystalClearPro",
     "scheme": "nextpool",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -45,9 +45,8 @@
       ]
     ],
     "extra": {
-      "eas": {
-        "projectId": "3ea46d11-33f3-4a4c-8adb-e911d3eb6176"
-      }
-    }
+      
+    },
+    "owner": "crystal-clear"
   }
 }

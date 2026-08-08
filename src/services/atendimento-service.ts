@@ -5,6 +5,8 @@ import type { ProdutoSolicitado } from "../types/produtoSolicitado";
 
 export const atendimentoService = {
   listarPorEmpresa: atendimentosRepository.listByEmpresa,
+  listarPorFuncionario: atendimentosRepository.listByFuncionario,
+  listarPorCliente: atendimentosRepository.listByCliente,
   listarPorPiscina: atendimentosRepository.listByPiscina,
 
   criarAtendimento(data: Omit<Atendimento, "id" | "criadoEm" | "atualizadoEm">) {

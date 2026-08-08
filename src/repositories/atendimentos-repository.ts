@@ -26,6 +26,24 @@ export const atendimentosRepository = {
     return mapFirestoreDocs<Atendimento>(snapshot);
   },
 
+  async listByFuncionario(empresaId: string, funcionarioId: string): Promise<Atendimento[]> {
+    const snapshot = await getDocs(query(
+      collection(getFirebaseFirestore(), collectionName),
+      where("empresaId", "==", empresaId),
+      where("funcionarioId", "==", funcionarioId),
+    ));
+    return mapFirestoreDocs<Atendimento>(snapshot);
+  },
+
+  async listByCliente(empresaId: string, clienteId: string): Promise<Atendimento[]> {
+    const snapshot = await getDocs(query(
+      collection(getFirebaseFirestore(), collectionName),
+      where("empresaId", "==", empresaId),
+      where("clienteId", "==", clienteId),
+    ));
+    return mapFirestoreDocs<Atendimento>(snapshot);
+  },
+
   async create(data: Omit<Atendimento, "id" | "criadoEm" | "atualizadoEm">): Promise<string> {
     const ref = await addDoc(collection(getFirebaseFirestore(), collectionName), {
       ...limparUndefined(data as unknown as Record<string, unknown>),

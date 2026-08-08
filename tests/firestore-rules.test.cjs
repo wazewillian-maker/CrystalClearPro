@@ -86,6 +86,26 @@ async function seed() {
       nome: "Piscina B",
       status: "ativa",
     });
+    await setDoc(doc(db, "piscinasOperacionais", "pool-a"), {
+      bairro: "Centro",
+      clienteId: "client-a",
+      clienteNome: "Cliente A",
+      empresaId: "empresa-a",
+      funcionarioId: "employee-record-a",
+      nome: "Piscina A",
+      piscinaId: "pool-a",
+      status: "ativa",
+    });
+    await setDoc(doc(db, "piscinasOperacionais", "pool-a2"), {
+      bairro: "Centro",
+      clienteId: "client-a",
+      clienteNome: "Cliente A",
+      empresaId: "empresa-a",
+      funcionarioId: "employee-record-a2",
+      nome: "Piscina A2",
+      piscinaId: "pool-a2",
+      status: "ativa",
+    });
     await setDoc(doc(db, "visitas", "visit-a"), {
       clienteId: "client-a",
       data: "2026-08-03",
@@ -171,8 +191,9 @@ async function main() {
 
     await runCase("funcionario le somente piscina e visita atribuidas", async () => {
       const db = dbFor("employeeA");
-      await assertSucceeds(getDoc(doc(db, "piscinas", "pool-a")));
-      await assertFails(getDoc(doc(db, "piscinas", "pool-a2")));
+      await assertSucceeds(getDoc(doc(db, "piscinasOperacionais", "pool-a")));
+      await assertFails(getDoc(doc(db, "piscinasOperacionais", "pool-a2")));
+      await assertFails(getDoc(doc(db, "piscinas", "pool-a")));
       await assertSucceeds(getDoc(doc(db, "visitas", "visit-a")));
       await assertFails(getDoc(doc(db, "visitas", "visit-a2")));
     });
@@ -212,7 +233,8 @@ async function main() {
     await runCase("cliente autenticado le somente seus dados", async () => {
       const db = dbFor("clientAUser");
       await assertSucceeds(getDoc(doc(db, "clientes", "client-a")));
-      await assertSucceeds(getDoc(doc(db, "piscinas", "pool-a")));
+      await assertSucceeds(getDoc(doc(db, "piscinasOperacionais", "pool-a")));
+      await assertFails(getDoc(doc(db, "piscinas", "pool-a")));
       await assertFails(getDoc(doc(db, "clientes", "client-b")));
     });
 
@@ -256,7 +278,8 @@ async function main() {
 
     await runCase("dono e socio executam operacoes administrativas permitidas", async () => {
       await assertSucceeds(updateDoc(doc(dbFor("ownerA"), "clientes", "client-a"), { nome: "Cliente A atualizado" }));
-      await assertSucceeds(updateDoc(doc(dbFor("partnerA"), "configuracoesEmpresa", "empresa-a"), { nomeEmpresa: "Empresa A atualizada" }));
+      await assertSucceeds(updateDoc(doc(dbFor("partnerA"), "financeiro", "finance-a"), { status: "pago" }));
+      await assertFails(updateDoc(doc(dbFor("partnerA"), "configuracoesEmpresa", "empresa-a"), { nomeEmpresa: "Empresa A atualizada" }));
     });
 
     await runCase("colecao desconhecida e negada", async () => {

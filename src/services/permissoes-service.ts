@@ -2,7 +2,7 @@ import type { Usuario, UsuarioPerfil } from "../types/usuario";
 
 const acessoPorPerfil: Record<UsuarioPerfil, string[]> = {
   dono: ["dashboard", "clientes", "agenda", "atendimento", "historico", "financeiro", "produtos", "equipe", "configuracoes"],
-  socio: ["dashboard", "clientes", "agenda", "atendimento", "historico", "produtos", "equipe"],
+  socio: ["dashboard", "clientes", "agenda", "atendimento", "historico", "financeiro", "produtos", "equipe"],
   funcionario: ["dashboard", "agenda", "atendimento", "historico", "produtos"],
   cliente: ["area_cliente"],
 };
